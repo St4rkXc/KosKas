@@ -130,7 +130,7 @@ describe('App.vue — Auth Gate', () => {
     expect(wrapper.find('input[type="email"]').exists()).toBe(true);
     expect(wrapper.find('input[type="password"]').exists()).toBe(true);
     expect(wrapper.text()).toContain('KosKas');
-    expect(wrapper.text()).toContain('Sign in to sync your data');
+    expect(wrapper.text()).toContain('Sign in to sync your pockets');
   });
 
   it('should render Sign In and Sign Up buttons', () => {
@@ -178,7 +178,7 @@ describe('App.vue — Auth Gate', () => {
     createTestStore();
 
     const wrapper = mountApp();
-    expect(wrapper.text()).toContain('Sign Out');
+    expect(wrapper.find('button[aria-label="Sign Out"]').exists()).toBe(true);
   });
 });
 
@@ -426,9 +426,9 @@ describe('App.vue — Performance Dashboard', () => {
       await wrapper.vm.$nextTick();
 
       expect(wrapper.text()).toContain('Analisis Per Pocket');
-      expect(wrapper.text()).toContain('Total Alokasi');
-      expect(wrapper.text()).toContain('Total Terpakai');
-      expect(wrapper.text()).toContain('Utilisasi Keseluruhan');
+      expect(wrapper.text()).toContain('Alokasi');
+      expect(wrapper.text()).toContain('Terpakai');
+      expect(wrapper.text()).toContain('Utilisasi');
     }
   });
 });

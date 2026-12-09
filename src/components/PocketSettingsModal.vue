@@ -9,7 +9,7 @@
  * Emits: `close` — dismiss or save all allocations.
  */
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { Trash2, Plus, AlertCircle, PiggyBank } from 'lucide-vue-next';
 import { AVAILABLE_ICONS, AVAILABLE_COLORS, formatRupiah, vibrate, parseAmount } from '../types';
 import { useStore } from '../store';
@@ -17,6 +17,7 @@ import { resolveIcon } from '../iconMap';
 
 const props = defineProps<{
     isOpen: boolean;
+    asPage?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -40,23 +41,29 @@ const newPocketAllocation = ref(0);
 // Template ref for autofocus on the add-pocket name input when the form opens.
 const newNameInputRef = ref<HTMLInputElement | null>(null);
 
+function syncFromStore() {
+    monthlyFund.value = store.totalAllocation;
+    const allocs: Record<string, number> = {};
+    store.pockets.forEach(p => {
+        allocs[p.id] = p.allocation;
+    });
+    localAllocations.value = allocs;
+    editingId.value = null;
+    showAddForm.value = false;
+    resetAddForm();
+}
+
+onMounted(() => {
+    if (props.isOpen || props.asPage) {
+        syncFromStore();
+    }
+});
+
 watch(
     () => props.isOpen,
     newVal => {
         if (newVal) {
-            // Set monthly fund to the current total allocation
-            monthlyFund.value = store.totalAllocation;
-
-            // Copy current pocket allocations to local state
-            const allocs: Record<string, number> = {};
-            store.pockets.forEach(p => {
-                allocs[p.id] = p.allocation;
-            });
-            localAllocations.value = allocs;
-
-            editingId.value = null;
-            showAddForm.value = false;
-            resetAddForm();
+            syncFromStore();
         }
     }
 );
@@ -180,41 +187,55 @@ function handleSaveAll() {
 
 <template>
     <Transition name="fade">
-        <div v-if="isOpen" class="fixed inset-0 bg-bg-primary bg-opacity-80 z-40" @click="$emit('close')"></div>
+        <div v-if="isOpen && !asPage" class="fixed inset-0 bg-black/65 backdrop-blur-xs z-40" @click="$emit('close')"></div>
     </Transition>
 
-    <Transition name="slide-up">
-        <div v-if="isOpen" class="fixed bottom-0 left-0 right-0 bg-bg-surface z-50 flex flex-col border-t border-[#1E1E1E]" style="padding-bottom: env(safe-area-inset-bottom); height: 90vh">
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center p-6 border-b border-[#1E1E1E]">
-                <h2 class="text-text-primary font-sans font-bold uppercase tracking-wider text-sm">Alokasi & Pengaturan Pocket</h2>
-                <button @click="$emit('close')" class="text-text-muted hover:text-white transition-colors">Batal</button>
+    <Transition :name="asPage ? 'fade' : 'slide-up'">
+        <div
+            v-if="isOpen || asPage"
+            :class="[
+                asPage
+                    ? 'flex flex-col gap-5'
+                    : 'fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-surface-container-lowest border-t border-x border-outline-variant rounded-t-[24px] z-50 flex flex-col overflow-hidden',
+            ]"
+            :style="asPage ? undefined : 'padding-bottom: env(safe-area-inset-bottom); height: 90vh'"
+        >
+            <!-- Drag Handle (modal only) -->
+            <div v-if="!asPage" class="w-10 h-1 rounded-full bg-outline-variant mx-auto mt-3 shrink-0"></div>
+
+            <!-- Modal / Page Header -->
+            <div :class="['flex justify-between items-center', asPage ? '' : 'px-6 py-4 border-b border-outline-variant']">
+                <div>
+                    <h2 class="text-on-surface font-headline font-bold" :class="asPage ? 'text-[22px]' : 'text-base'">Alokasi &amp; Pengaturan Pocket</h2>
+                    <p v-if="asPage" class="text-xs text-on-surface-variant mt-0.5">Atur budget bulanan &amp; pocket kamu</p>
+                </div>
+                <button v-if="!asPage" @click="$emit('close')" class="text-on-surface-variant hover:text-on-surface text-sm font-semibold transition-colors">Batal</button>
             </div>
 
             <!-- Main Content Area -->
-            <div class="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
+            <div :class="['space-y-5', asPage ? '' : 'flex-1 overflow-y-auto p-6 no-scrollbar']">
                 <!-- Monthly Fund Section -->
-                <div class="bg-bg-primary p-5 rounded-sm border border-[#1E1E1E]">
+                <div class="bg-lime p-5 rounded-[24px]">
                     <div class="flex justify-between items-center mb-2">
-                        <span class="text-text-muted text-[11px] uppercase font-bold tracking-wider">Total Saldo Bulanan (Income)</span>
+                        <span class="text-on-surface-variant text-[11px] uppercase font-semibold tracking-[0.4px]">Total Saldo Bulanan (Income)</span>
                     </div>
 
                     <div v-if="editingId === 'monthly_fund'" class="flex gap-2">
-                        <div class="flex-1 bg-bg-surface text-white font-mono text-xl p-2 rounded flex items-center justify-end">
+                        <div class="flex-1 bg-surface text-on-surface font-mono text-xl p-2.5 rounded-[12px] flex items-center justify-end tabular-nums">
                             {{ (parseAmount(editValueStr) || 0).toLocaleString('id-ID') }}
                         </div>
-                        <button @click="handleSaveField" class="bg-neon-safe text-black px-4 font-bold rounded uppercase text-xs">Set</button>
+                        <button @click="handleSaveField" class="bg-coral text-on-coral px-5 font-semibold rounded-full text-xs">Set</button>
                     </div>
                     <div v-else class="flex justify-between items-end">
-                        <div class="text-neon-safe font-mono text-3xl font-extrabold">
+                        <div class="text-coral font-headline text-3xl font-extrabold tabular-nums">
                             {{ formatRupiah(monthlyFund) }}
                         </div>
-                        <button @click="handleMonthlyFundEditClick" class="text-neon-safe text-xs font-bold uppercase underline">Ubah Saldo</button>
+                        <button @click="handleMonthlyFundEditClick" class="text-coral text-xs font-semibold underline">Ubah Saldo</button>
                     </div>
                 </div>
 
                 <!-- Allocation Status Warning if Overbudget -->
-                <div v-if="!isAllocationValid" class="bg-red-950/30 border border-red-500/50 p-4 rounded-sm flex items-center gap-3 text-red-400">
+                <div v-if="!isAllocationValid" class="bg-neon-danger/15 border border-neon-danger/40 p-4 rounded-[16px] flex items-center gap-3 text-neon-danger">
                     <AlertCircle :size="20" class="shrink-0" />
                     <div class="text-xs font-mono">
                         Total alokasi ({{ formatRupiah(totalAllocatedExceptSaving) }}) melebihi Saldo Bulanan ({{ formatRupiah(monthlyFund) }}). Kurangi alokasi pocket Anda!
@@ -222,15 +243,15 @@ function handleSaveAll() {
                 </div>
 
                 <!-- Automatic saving allocation output -->
-                <div class="bg-[#1A1018] p-5 rounded-sm border border-[#EC4899]/30 flex justify-between items-center">
+                <div class="bg-lavender-soft p-5 rounded-[20px] flex justify-between items-center gap-3">
                     <div>
-                        <div class="flex items-center gap-2 text-[#EC4899] text-[11px] uppercase font-bold tracking-wider">
+                        <div class="flex items-center gap-2 text-coral text-[11px] uppercase font-semibold tracking-[0.4px]">
                             <PiggyBank :size="14" />
                             Alokasi Tabungan (Saving)
                         </div>
-                        <div class="text-xs text-text-muted mt-1">Sisa saldo bulanan yang tidak dialokasikan</div>
+                        <div class="text-xs text-on-surface-variant mt-1">Sisa saldo bulanan yang tidak dialokasikan</div>
                     </div>
-                    <div class="text-[#EC4899] font-mono text-2xl font-bold">
+                    <div class="text-success font-headline text-xl font-bold tabular-nums shrink-0">
                         {{ formatRupiah(calculatedSavingAllocation) }}
                     </div>
                 </div>
@@ -238,38 +259,38 @@ function handleSaveAll() {
                 <!-- Pocket List -->
                 <div class="space-y-3">
                     <div class="flex justify-between items-center">
-                        <h3 class="text-text-muted text-[11px] uppercase font-bold tracking-wider">Daftar Pockets</h3>
-                        <button @click="showAddForm = !showAddForm" class="flex items-center gap-1 text-xs text-neon-safe uppercase font-bold">
+                        <h3 class="text-on-surface-variant text-[11px] uppercase font-semibold tracking-[0.4px]">Daftar Pockets</h3>
+                        <button @click="showAddForm = !showAddForm" class="flex items-center gap-1 text-xs text-coral font-semibold">
                             <Plus :size="14" /> {{ showAddForm ? 'Tutup' : 'Tambah Pocket' }}
                         </button>
                     </div>
 
                     <!-- Add Pocket Form -->
                     <Transition name="fade">
-                        <div v-if="showAddForm" class="bg-bg-primary p-5 rounded-sm border border-[#1E1E1E] space-y-4">
+                        <div v-if="showAddForm" class="bg-surface p-5 rounded-[20px] border border-outline-variant space-y-4">
                             <div>
-                                <label class="text-text-muted text-[10px] uppercase font-bold block mb-1">Nama Pocket</label>
+                                <label class="text-on-surface-variant text-[11px] uppercase font-semibold block mb-1">Nama Pocket</label>
                                 <input
                                     ref="newNameInputRef"
                                     v-model="newPocketName"
                                     type="text"
                                     placeholder="e.g. Belanja, Kado"
-                                    class="w-full bg-bg-surface border border-[#1E1E1E] px-3 py-2 text-white text-sm rounded focus:outline-none focus:border-neon-safe"
+                                    class="w-full bg-surface-container border border-outline-variant px-3 py-2.5 text-on-surface text-sm rounded-[12px] focus:outline-none focus:border-coral"
                                     aria-label="Nama Pocket Baru"
                                 />
                             </div>
 
                             <!-- Icon selector -->
                             <div>
-                                <label class="text-text-muted text-[10px] uppercase font-bold block mb-2">Pilih Icon</label>
+                                <label class="text-on-surface-variant text-[11px] uppercase font-semibold block mb-2">Pilih Icon</label>
                                 <div class="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
                                     <button
                                         v-for="iconName in AVAILABLE_ICONS"
                                         :key="iconName"
                                         @click="newPocketIcon = iconName"
                                         :class="[
-                                            'w-10 h-10 rounded flex items-center justify-center shrink-0 transition-colors',
-                                            newPocketIcon === iconName ? 'bg-neon-safe text-black' : 'bg-bg-surface text-text-muted hover:bg-[#1E1E1E]',
+                                            'w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 transition-colors',
+                                            newPocketIcon === iconName ? 'bg-coral text-on-coral' : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high',
                                         ]"
                                     >
                                         <component :is="resolveIcon(iconName)" :size="18" />
@@ -279,14 +300,14 @@ function handleSaveAll() {
 
                             <!-- Color selector -->
                             <div>
-                                <label class="text-text-muted text-[10px] uppercase font-bold block mb-2">Pilih Warna</label>
+                                <label class="text-on-surface-variant text-[11px] uppercase font-semibold block mb-2">Pilih Warna</label>
                                 <div class="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
                                     <button
                                         v-for="color in AVAILABLE_COLORS"
                                         :key="color.name"
                                         @click="newPocketColor = color.class"
                                         :class="[
-                                            'px-3 py-2 rounded shrink-0 text-xs font-bold border transition-all',
+                                            'px-3 py-2 rounded-full shrink-0 text-xs font-semibold border transition-all',
                                             color.class,
                                             newPocketColor === color.class ? 'border-white scale-95' : 'border-transparent opacity-60',
                                         ]"
@@ -299,7 +320,7 @@ function handleSaveAll() {
                             <button
                                 @click="handleAddPocket"
                                 :disabled="!newPocketName.trim()"
-                                class="w-full bg-neon-safe text-black font-bold uppercase tracking-wider py-2.5 rounded text-xs disabled:opacity-40 disabled:cursor-not-allowed"
+                                class="w-full bg-coral text-on-coral font-semibold py-3 rounded-full text-sm disabled:opacity-40 disabled:cursor-not-allowed"
                             >
                                 Buat Pocket Baru
                             </button>
@@ -311,38 +332,38 @@ function handleSaveAll() {
                         <div
                             v-for="pocket in store.pockets.filter(p => p.id !== 'saving' && p.id !== 'leftover')"
                             :key="pocket.id"
-                            class="bg-bg-primary p-4 rounded-sm border border-[#1E1E1E] flex flex-col gap-3"
+                            class="bg-surface p-4 rounded-[20px] border border-outline-variant flex flex-col gap-3"
                         >
                             <div class="flex justify-between items-center">
                                 <div class="flex items-center gap-2.5">
-                                    <div :class="['w-7 h-7 rounded flex items-center justify-center', pocket.colorClass]">
+                                    <div :class="['w-8 h-8 rounded-[10px] flex items-center justify-center', pocket.colorClass]">
                                         <component :is="resolveIcon(pocket.icon)" :size="14" />
                                     </div>
                                     <div>
-                                        <span class="text-sm font-semibold text-white">{{ pocket.name }}</span>
-                                        <span v-if="pocket.isSystem" class="text-[9px] text-text-muted ml-2 uppercase font-mono tracking-wider">System</span>
+                                        <span class="text-sm font-semibold text-on-surface">{{ pocket.name }}</span>
+                                        <span v-if="pocket.isSystem" class="text-[10px] text-on-surface-variant ml-2 uppercase font-mono">System</span>
                                     </div>
                                 </div>
 
-                                <button v-if="!pocket.isSystem" @click="handleDeletePocket(pocket.id)" class="text-neon-danger hover:text-red-400 transition-colors p-1">
+                                <button v-if="!pocket.isSystem" @click="handleDeletePocket(pocket.id)" class="text-neon-danger hover:opacity-80 transition-opacity p-1">
                                     <Trash2 :size="16" />
                                 </button>
                             </div>
 
                             <div v-if="editingId === pocket.id" class="flex gap-2">
-                                <div class="flex-1 bg-bg-surface text-white font-mono text-lg p-2 rounded flex items-center justify-end">
+                                <div class="flex-1 bg-surface-container text-on-surface font-mono text-lg p-2.5 rounded-[12px] flex items-center justify-end tabular-nums">
                                     {{ (parseAmount(editValueStr) || 0).toLocaleString('id-ID') }}
                                 </div>
-                                <button @click="handleSaveField" class="bg-neon-safe text-black px-4 font-bold rounded uppercase text-xs">Set</button>
+                                <button @click="handleSaveField" class="bg-coral text-on-coral px-5 font-semibold rounded-full text-xs">Set</button>
                             </div>
                             <div v-else class="flex justify-between items-end">
                                 <div>
-                                    <div class="text-text-muted text-[9px] uppercase tracking-wider">Alokasi Bulanan</div>
-                                    <div class="text-white font-mono text-xl font-bold">
+                                    <div class="text-on-surface-variant text-[10px] uppercase tracking-[0.4px]">Alokasi Bulanan</div>
+                                    <div class="text-on-surface font-headline text-xl font-bold tabular-nums">
                                         {{ formatRupiah(localAllocations[pocket.id] || 0) }}
                                     </div>
                                 </div>
-                                <button @click="handleEditClick(pocket.id)" class="text-neon-safe text-xs font-bold uppercase underline">Ubah Alokasi</button>
+                                <button @click="handleEditClick(pocket.id)" class="text-coral text-xs font-semibold underline">Ubah Alokasi</button>
                             </div>
                         </div>
                     </div>
@@ -351,13 +372,13 @@ function handleSaveAll() {
 
             <!-- Numeric Keypad Area for allocations -->
             <Transition name="expand">
-                <div v-if="editingId" class="overflow-hidden bg-black shrink-0 border-t border-[#1E1E1E]">
-                    <div class="grid grid-cols-3 gap-1 p-1">
+                <div v-if="editingId" :class="['overflow-hidden shrink-0', asPage ? 'bg-surface-container-lowest rounded-[24px] p-2 border border-outline-variant' : 'bg-surface border-t border-outline-variant']">
+                    <div class="grid grid-cols-3 gap-1.5 p-1">
                         <button
                             v-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'DEL']"
                             :key="key"
                             @click="handleKeyPress(key)"
-                            class="bg-bg-surface h-12 flex items-center justify-center text-xl font-mono font-bold active:bg-white active:text-black transition-colors text-white"
+                            class="bg-surface-container rounded-[14px] h-12 flex items-center justify-center text-xl font-mono font-bold active:bg-primary active:text-on-primary transition-colors text-on-surface"
                         >
                             <template v-if="key === 'DEL'">
                                 <svg
@@ -385,13 +406,13 @@ function handleSaveAll() {
             </Transition>
 
             <!-- Save and Submit Actions -->
-            <div class="p-4 bg-bg-surface border-t border-[#1E1E1E]">
+            <div :class="[asPage ? 'sticky bottom-24 z-20 py-2 bg-surface/80 backdrop-blur-md rounded-full' : 'p-4 bg-surface border-t border-outline-variant']">
                 <button
                     @click="handleSaveAll"
                     :disabled="!isAllocationValid"
                     :class="[
-                        'w-full font-bold uppercase tracking-widest py-4 rounded-sm transition-colors',
-                        isAllocationValid ? 'bg-neon-safe text-black active:bg-[#059669]' : 'bg-[#1E1E1E] text-text-muted cursor-not-allowed',
+                        'w-full font-semibold py-3.5 rounded-full transition-colors text-base shadow-lg',
+                        isAllocationValid ? 'bg-coral text-on-coral active:opacity-90' : 'bg-surface-container text-on-surface-variant cursor-not-allowed',
                     ]"
                 >
                     Simpan Alokasi

@@ -1,21 +1,61 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg-primary: #050505;
-  --color-bg-surface: #121212;
-  --color-text-primary: #FAFAFA;
-  --color-text-muted: #71717A;
+  /* Klip Dark-Mode Surface & Ink Tokens */
+  --color-bg-primary: #111113;
+  --color-bg-surface: #1C1C20;
+  --color-surface: #111113;
+  --color-surface-container-lowest: #1C1C20;
+  --color-surface-container-low: #232329;
+  --color-surface-container: #232329;
+  --color-surface-container-high: #2E2E36;
+  --color-outline-variant: #2E2E34;
+
+  --color-text-primary: #F4F4F5;
+  --color-text-muted: #A1A1AA;
+  --color-on-surface: #F4F4F5;
+  --color-on-surface-variant: #A1A1AA;
+
+  /* Primary & Brand Accent Tokens */
+  --color-primary: #F4F4F5;
+  --color-on-primary: #111113;
+  --color-primary-container: #E4E4E7;
+
+  --color-coral: #10B981;
+  --color-on-coral: #052E16;
+  --color-success: #34D399;
+
+  /* Card Surface Variants */
+  --color-lime: #27272E;
+  --color-on-lime: #F4F4F5;
+  --color-lavender: #3F3F46;
+  --color-on-lavender: #F4F4F5;
+  --color-lavender-soft: #222228;
+  --color-on-lavender-soft: #F4F4F5;
+  --color-peach: #262421;
+  --color-on-peach: #F4F4F5;
+
+  /* Semantic Status Tokens */
   --color-neon-safe: #10B981;
   --color-neon-warn: #F59E0B;
   --color-neon-danger: #EF4444;
   --color-neon-vault: #8B5CF6;
-  --font-mono: 'JetBrains Mono', monospace;
-  --font-sans: 'Inter', sans-serif;
+
+  /* Typography */
+  --font-display: 'Wix Madefor Display', sans-serif;
+  --font-headline: 'Wix Madefor Display', sans-serif;
+  --font-title: 'Instrument Sans', sans-serif;
+  --font-body: 'Instrument Sans', sans-serif;
+  --font-label: 'Instrument Sans', sans-serif;
+  --font-sans: 'Instrument Sans', sans-serif;
+  --font-mono: 'Source Code Pro', monospace;
 }
 
 body {
-  background-color: var(--color-bg-primary);
-  color: var(--color-text-primary);
-  font-family: var(--font-sans);
+  background-color: var(--color-surface);
+  color: var(--color-on-surface);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
 }
