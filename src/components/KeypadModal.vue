@@ -14,6 +14,7 @@ import { useStore } from "../store";
 
 const props = defineProps<{
     isOpen: boolean;
+    initialPocketId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -26,14 +27,21 @@ const store = useStore();
 const amountStr = ref("0");
 const selectedPocketId = ref("pangan");
 
+const selectablePockets = computed(() =>
+    store.pockets.filter((p) => (p.id !== "saving" && p.id !== "leftover") || p.id === props.initialPocketId),
+);
+
 watch(
     () => props.isOpen,
     (newVal) => {
         if (newVal) {
             amountStr.value = "0";
-            // Default to 'pangan' or the first available pocket
-            const availablePockets = store.pockets.filter((p) => p.id !== "saving" && p.id !== "leftover");
-            selectedPocketId.value = availablePockets.find((p) => p.id === "pangan")?.id || availablePockets[0]?.id || "";
+            const availablePockets = selectablePockets.value;
+            if (props.initialPocketId && availablePockets.some((p) => p.id === props.initialPocketId)) {
+                selectedPocketId.value = props.initialPocketId;
+            } else {
+                selectedPocketId.value = availablePockets.find((p) => p.id === "pangan")?.id || availablePockets[0]?.id || "";
+            }
             vibrate(10);
         }
     },
@@ -71,28 +79,31 @@ function handlePocketSelect(id: string) {
 
 <template>
     <Transition name="fade">
-        <div v-if="isOpen" class="fixed inset-0 bg-black bg-opacity-60 z-40" @click="$emit('close')"></div>
+        <div v-if="isOpen" class="fixed inset-0 bg-black/65 backdrop-blur-xs z-40" @click="$emit('close')"></div>
     </Transition>
 
     <Transition name="slide-up">
-        <div v-if="isOpen" class="fixed bottom-0 left-0 right-0 bg-bg-surface z-50 flex flex-col" style="padding-bottom: env(safe-area-inset-bottom)">
-            <!-- Display -->
-            <div class="p-6 flex flex-col items-end border-b border-white/5">
-                <div class="text-text-muted text-sm mb-1 uppercase tracking-wider font-sans"> Pengeluaran </div>
-                <div class="text-5xl font-mono font-bold tracking-tight text-white overflow-hidden text-ellipsis whitespace-nowrap w-full text-right">
+        <div v-if="isOpen" class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-surface-container-lowest border-t border-x border-outline-variant rounded-t-[24px] z-50 flex flex-col overflow-hidden" style="padding-bottom: env(safe-area-inset-bottom)">
+            <!-- Drag Handle -->
+            <div class="w-10 h-1 rounded-full bg-outline-variant mx-auto mt-3 shrink-0"></div>
+
+            <!-- Display Card -->
+            <div class="mx-4 mt-3 p-5 rounded-[20px] bg-lime flex flex-col items-end">
+                <div class="text-on-surface-variant text-[11px] mb-1 uppercase tracking-[0.4px] font-semibold">Pengeluaran</div>
+                <div class="text-5xl font-mono font-bold tracking-tight text-on-surface overflow-hidden text-ellipsis whitespace-nowrap w-full text-right tabular-nums">
                     {{ amount > 0 ? formatRupiah(amount).replace("Rp", "").trim() : "0" }}
                 </div>
             </div>
 
             <!-- Pocket Selector -->
-            <div class="flex overflow-x-auto gap-2 p-4 no-scrollbar border-b border-white/5 bg-[#0A0A0A]">
+            <div class="flex overflow-x-auto gap-2 px-4 py-3 no-scrollbar">
                 <button
-                    v-for="pocket in store.pockets.filter((p) => p.id !== 'saving' && p.id !== 'leftover')"
+                    v-for="pocket in selectablePockets"
                     :key="pocket.id"
                     @click="handlePocketSelect(pocket.id)"
                     :class="[
-                        'px-4 py-2 rounded font-sans text-sm whitespace-nowrap transition-colors border',
-                        selectedPocketId === pocket.id ? `${pocket.colorClass} border-transparent` : 'bg-[#1E1E1E] text-text-muted border-[#1E1E1E]',
+                        'px-4 py-2 rounded-full font-sans text-sm font-semibold whitespace-nowrap transition-colors border',
+                        selectedPocketId === pocket.id ? 'bg-primary text-on-primary border-transparent' : 'bg-surface-container text-on-surface-variant border-outline-variant hover:text-on-surface',
                     ]"
                 >
                     {{ pocket.name }}
@@ -100,12 +111,12 @@ function handlePocketSelect(id: string) {
             </div>
 
             <!-- Keypad -->
-            <div class="grid grid-cols-3 gap-1 p-1 bg-black">
+            <div class="grid grid-cols-3 gap-2 px-4 pb-3">
                 <button
                     v-for="key in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'DEL']"
                     :key="key"
                     @click="handleKeyPress(key)"
-                    class="bg-bg-surface h-16 sm:h-20 flex items-center justify-center text-2xl font-mono font-bold active:bg-white active:text-black transition-colors text-white"
+                    class="bg-surface-container rounded-[16px] h-14 sm:h-16 flex items-center justify-center text-2xl font-mono font-bold hover:bg-surface-container-high active:bg-primary active:text-on-primary transition-colors text-on-surface"
                 >
                     <template v-if="key === 'DEL'">
                         <svg
@@ -131,16 +142,18 @@ function handlePocketSelect(id: string) {
             </div>
 
             <!-- Save Button -->
-            <button
-                @click="handleSave"
-                :disabled="amount === 0 || !selectedPocketId"
-                :class="[
-                    'h-16 w-full font-sans font-bold text-lg uppercase tracking-wider transition-colors',
-                    amount > 0 && selectedPocketId ? 'bg-neon-safe text-black active:bg-[#059669]' : 'bg-[#1E1E1E] text-text-muted cursor-not-allowed',
-                ]"
-            >
-                Simpan
-            </button>
+            <div class="px-4 pb-4">
+                <button
+                    @click="handleSave"
+                    :disabled="amount === 0 || !selectedPocketId"
+                    :class="[
+                        'h-14 w-full rounded-full font-sans font-semibold text-base transition-colors',
+                        amount > 0 && selectedPocketId ? 'bg-coral text-on-coral active:opacity-90' : 'bg-surface-container text-on-surface-variant cursor-not-allowed',
+                    ]"
+                >
+                    Simpan
+                </button>
+            </div>
         </div>
     </Transition>
 </template>
