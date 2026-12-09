@@ -2,7 +2,7 @@
  * @module App.vue
  * @description Root component for KosKas. Orchestrates the entire application UI:
  * - Auth gate (login screen vs. authenticated app)
- * - Three views: Dashboard (pocket cards), History (transaction list), Performance (monthly analytics)
+ * - Three views: Dashboard (pockets overview), History (transaction list), Performance (monthly analytics)
  * - Modal management for KeypadModal, PocketSettingsModal, TransferModal
  * - Status banners for storage/sync failures
  * - Computed properties for pocket stats, daily Pangan targets, monthly performance comparison
@@ -24,10 +24,16 @@ import {
     ChevronRight,
     Clock,
     LogOut,
+    Wallet,
+    Sparkles,
+    ArrowUpRight,
+    ShoppingBag,
+    PiggyBank,
 } from "lucide-vue-next";
 import KeypadModal from "./components/KeypadModal.vue";
 import PocketSettingsModal from "./components/PocketSettingsModal.vue";
 import TransferModal from "./components/TransferModal.vue";
+import KosKasLogo from "./components/KosKasLogo.vue";
 import { useStore } from "./store";
 import { formatRupiah, vibrate, hexFromColorClass, POCKET_IDS } from "./types";
 import { resolveIcon } from "./iconMap";
@@ -37,23 +43,25 @@ const store = useStore();
 const { user: authUser, loading: authLoading, signIn, signUp, signInWithGoogle, signOut } = useAuth();
 const showHistory = ref(false);
 const showPerformance = ref(false);
+const showAllocation = ref(false);
 const isKeypadOpen = ref(false);
-const isPocketSettingsOpen = ref(false);
+const selectedKeypadPocketId = ref<string | undefined>(undefined);
 const isTransferOpen = ref(false);
+const pocketFilter = ref<"all" | "spending" | "saving">("all");
 
 const selectedMonth = ref(new Date());
-const email = ref('');
-const password = ref('');
-const authError = ref('');
+const email = ref("");
+const password = ref("");
+const authError = ref("");
 const isSignUp = ref(false);
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function handleAuth() {
-    authError.value = '';
+    authError.value = "";
     const trimmedEmail = email.value.trim();
     if (!emailRegex.test(trimmedEmail)) {
-        authError.value = 'Please enter a valid email address.';
+        authError.value = "Please enter a valid email address.";
         return;
     }
     try {
@@ -63,26 +71,26 @@ async function handleAuth() {
             await signIn(trimmedEmail, password.value);
         }
     } catch (e: any) {
-        const msg = e?.message || 'Authentication failed';
-        if (msg.includes('Invalid login credentials')) {
-            authError.value = 'Invalid email or password.';
-        } else if (msg.includes('User already registered')) {
-            authError.value = 'An account with this email already exists.';
-        } else if (msg.includes('Email not confirmed')) {
-            authError.value = 'Please confirm your email address before signing in.';
+        const msg = e?.message || "Authentication failed";
+        if (msg.includes("Invalid login credentials")) {
+            authError.value = "Invalid email or password.";
+        } else if (msg.includes("User already registered")) {
+            authError.value = "An account with this email already exists.";
+        } else if (msg.includes("Email not confirmed")) {
+            authError.value = "Please confirm your email address before signing in.";
         } else {
-            authError.value = 'An unexpected error occurred. Please try again.';
-            console.error('Auth error:', e);
+            authError.value = "An unexpected error occurred. Please try again.";
+            console.error("Auth error:", e);
         }
     }
 }
 
 async function handleGoogleAuth() {
-    authError.value = '';
+    authError.value = "";
     try {
         await signInWithGoogle();
     } catch (e: any) {
-        authError.value = e?.message || 'Google sign-in failed.';
+        authError.value = e?.message || "Google sign-in failed.";
     }
 }
 
@@ -129,6 +137,42 @@ const pocketStats = computed(() => {
     }
     return stats;
 });
+
+const remainingPercentage = computed(() => {
+    if (store.totalAllocation <= 0) return 0;
+    return Math.max(0, Math.min(100, Math.round((store.totalRemaining / store.totalAllocation) * 100)));
+});
+
+const ringDashOffset = computed(() => {
+    const circumference = 251.2;
+    return circumference - (remainingPercentage.value / 100) * circumference;
+});
+
+const filteredPockets = computed(() => {
+    if (pocketFilter.value === "all") return store.pockets;
+    if (pocketFilter.value === "saving") {
+        return store.pockets.filter((p) => p.id === POCKET_IDS.SAVING || p.id === POCKET_IDS.LEFTOVER);
+    }
+    return store.pockets.filter((p) => p.id !== POCKET_IDS.SAVING && p.id !== POCKET_IDS.LEFTOVER);
+});
+
+const recentTransactions = computed(() => store.transactions.slice(0, 3));
+
+function getPocketCardTone(index: number) {
+    const tones = [
+        "bg-lavender-soft text-on-lavender-soft hover:bg-lavender/60",
+        "bg-peach text-on-peach hover:opacity-90",
+        "bg-surface-container-lowest text-on-surface hover:bg-surface-container-low",
+    ];
+    return tones[index % tones.length];
+}
+
+function getFilledSegments(pocketId: string, allocation: number): number {
+    if (allocation <= 0) return 0;
+    const remaining = store.pocketBalances[pocketId] || 0;
+    const ratio = Math.max(0, Math.min(1, remaining / allocation));
+    return Math.round(ratio * 5);
+}
 
 const monthlyPerformance = computed(() => {
     const txs = selectedMonthTransactions.value;
@@ -253,7 +297,7 @@ function removeTransaction(id: string) {
 
 const currentDateStr = computed(() => {
     const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-    const months = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     const now = new Date();
     return `${days[now.getDay()]}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
 });
@@ -303,36 +347,68 @@ function formatDateTime(timestamp: number) {
     const date = new Date(timestamp);
     const now = nowDate.value;
 
-    const isToday = date.getDate() === now.getDate() &&
-                    date.getMonth() === now.getMonth() &&
-                    date.getFullYear() === now.getFullYear();
+    const isToday = date.getDate() === now.getDate() && date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
 
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
-    const isYesterday = date.getDate() === yesterday.getDate() &&
-                        date.getMonth() === yesterday.getMonth() &&
-                        date.getFullYear() === yesterday.getFullYear();
+    const isYesterday =
+        date.getDate() === yesterday.getDate() && date.getMonth() === yesterday.getMonth() && date.getFullYear() === yesterday.getFullYear();
 
-    const timeStr = `${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
+    const timeStr = `${date.getHours().toString().padStart(2, "0")}:${date.getMinutes().toString().padStart(2, "0")}`;
 
     if (isToday) {
         return `Hari ini, ${timeStr}`;
     } else if (isYesterday) {
         return `Kemarin, ${timeStr}`;
     } else {
-        const monthsShort = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+        const monthsShort = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
         return `${date.getDate()} ${monthsShort[date.getMonth()]}, ${timeStr}`;
     }
+}
+
+function openKeypad(pocketId?: string) {
+    selectedKeypadPocketId.value = pocketId;
+    isKeypadOpen.value = true;
+}
+
+function openDashboard() {
+    showHistory.value = false;
+    showPerformance.value = false;
+    showAllocation.value = false;
+}
+
+function openHistory() {
+    showHistory.value = true;
+    showPerformance.value = false;
+    showAllocation.value = false;
+}
+
+function openPerformance() {
+    showPerformance.value = true;
+    showHistory.value = false;
+    showAllocation.value = false;
+}
+
+function openAllocation() {
+    showAllocation.value = true;
+    showHistory.value = false;
+    showPerformance.value = false;
 }
 </script>
 
 <template>
-    <div v-if="authLoading" class="min-h-screen bg-bg-primary text-text-primary"></div>
+    <div v-if="authLoading" class="min-h-screen bg-surface text-on-surface"></div>
 
-    <div v-else-if="!authUser" class="min-h-screen bg-bg-primary flex items-center justify-center p-4 select-none">
-        <div class="bg-bg-surface p-8 rounded-sm w-full max-w-sm space-y-6">
-            <h1 class="font-mono text-2xl text-text-primary font-bold text-center">KosKas</h1>
-            <p class="text-text-muted text-sm text-center">Sign in to sync your data</p>
+    <!-- Auth Gate -->
+    <div v-else-if="!authUser" class="min-h-screen bg-surface flex items-center justify-center p-5 select-none">
+        <div class="bg-surface-container-lowest border border-outline-variant p-8 rounded-[24px] w-full max-w-sm space-y-6">
+            <div class="text-center space-y-2">
+                <div class="flex justify-center">
+                    <KosKasLogo :size="48" />
+                </div>
+                <h1 class="font-headline text-[28px] font-bold text-on-surface">KosKas</h1>
+                <p class="text-on-surface-variant text-sm">Sign in to sync your pockets</p>
+            </div>
 
             <div class="space-y-3">
                 <input
@@ -340,29 +416,41 @@ function formatDateTime(timestamp: number) {
                     type="email"
                     placeholder="Email"
                     autocomplete="email"
-                    class="w-full bg-bg-primary border border-[#2A2A2A] rounded-sm px-4 py-3 text-text-primary focus:outline-none focus:border-neon-safe"
+                    class="w-full bg-surface-container border border-outline-variant rounded-[12px] px-4 py-3 text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-coral transition-colors"
                 />
                 <input
                     v-model="password"
                     type="password"
                     placeholder="Password"
                     :autocomplete="isSignUp ? 'new-password' : 'current-password'"
-                    class="w-full bg-bg-primary border border-[#2A2A2A] rounded-sm px-4 py-3 text-text-primary focus:outline-none focus:border-neon-safe"
+                    class="w-full bg-surface-container border border-outline-variant rounded-[12px] px-4 py-3 text-on-surface placeholder:text-on-surface-variant focus:outline-none focus:border-coral transition-colors"
                     @keyup.enter="handleAuth"
                 />
                 <p v-if="authError" class="text-neon-danger text-xs">{{ authError }}</p>
             </div>
 
-            <div class="flex gap-3">
+            <div class="flex gap-2">
                 <button
-                    @click="isSignUp = false; handleAuth()"
-                    :class="['flex-1 py-3 rounded-sm font-bold transition-opacity', isSignUp ? 'bg-[#1E1E1E] text-text-muted' : 'bg-neon-safe text-bg-primary hover:opacity-90']"
+                    @click="
+                        isSignUp = false;
+                        handleAuth();
+                    "
+                    :class="[
+                        'flex-1 py-3 rounded-full font-semibold text-sm transition-colors',
+                        isSignUp ? 'bg-surface-container text-on-surface-variant' : 'bg-coral text-on-coral hover:opacity-90',
+                    ]"
                 >
                     Sign In
                 </button>
                 <button
-                    @click="isSignUp = true; handleAuth()"
-                    :class="['flex-1 py-3 rounded-sm font-bold transition-colors', isSignUp ? 'bg-neon-safe text-bg-primary hover:opacity-90' : 'bg-[#1E1E1E] text-text-primary hover:bg-[#2A2A2A]']"
+                    @click="
+                        isSignUp = true;
+                        handleAuth();
+                    "
+                    :class="[
+                        'flex-1 py-3 rounded-full font-semibold text-sm transition-colors',
+                        isSignUp ? 'bg-coral text-on-coral hover:opacity-90' : 'bg-surface-container text-on-surface hover:bg-surface-container-high',
+                    ]"
                 >
                     Sign Up
                 </button>
@@ -370,518 +458,665 @@ function formatDateTime(timestamp: number) {
 
             <div class="relative">
                 <div class="absolute inset-0 flex items-center">
-                    <div class="w-full border-t border-[#2A2A2A]"></div>
+                    <div class="w-full border-t border-outline-variant"></div>
                 </div>
                 <div class="relative flex justify-center text-xs">
-                    <span class="bg-bg-surface px-2 text-text-muted">or</span>
+                    <span class="bg-surface-container-lowest px-3 text-on-surface-variant">or</span>
                 </div>
             </div>
 
             <button
                 @click="handleGoogleAuth"
-                class="w-full flex items-center justify-center gap-3 bg-[#1E1E1E] border border-[#2A2A2A] text-text-primary py-3 rounded-sm font-bold hover:bg-[#2A2A2A] transition-colors"
+                class="w-full flex items-center justify-center gap-3 bg-surface-container border border-outline-variant text-on-surface py-3 rounded-full font-semibold text-sm hover:bg-surface-container-high transition-colors"
             >
                 <svg class="w-5 h-5" viewBox="0 0 24 24">
-                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
                 </svg>
                 Continue with Google
             </button>
         </div>
     </div>
 
-    <div v-else-if="!store.isLoaded && store.syncFailed" class="min-h-screen bg-bg-primary text-text-primary flex items-center justify-center">
+    <!-- Sync Error State -->
+    <div v-else-if="!store.isLoaded && store.syncFailed" class="min-h-screen bg-surface text-on-surface flex items-center justify-center">
         <div class="text-center max-w-md px-6">
-            <div class="text-6xl mb-4">⚠️</div>
-            <h2 class="text-text-primary text-xl font-bold mb-2">Failed to load data</h2>
-            <p class="text-text-muted mb-6">Could not connect to Supabase. Please check your internet connection and try again.</p>
-            <button @click="location.reload()" class="px-6 py-3 bg-neon-safe text-bg-primary font-bold rounded hover:bg-neon-safe/90 transition-colors">
+            <div class="text-5xl mb-4">⚠️</div>
+            <h2 class="text-on-surface text-xl font-headline font-bold mb-2">Failed to load data</h2>
+            <p class="text-on-surface-variant mb-6 text-sm">Could not connect to Supabase. Please check your internet connection and try again.</p>
+            <button @click="location.reload()" class="px-6 py-3 bg-coral text-on-coral font-semibold rounded-full hover:opacity-90 transition-opacity">
                 Retry
             </button>
         </div>
     </div>
 
-    <div v-else-if="!store.isLoaded" class="min-h-screen bg-bg-primary text-text-primary flex items-center justify-center">
+    <!-- Loading State -->
+    <div v-else-if="!store.isLoaded" class="min-h-screen bg-surface text-on-surface flex items-center justify-center">
         <div class="text-center">
-            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-neon-safe mx-auto"></div>
-            <p class="mt-4 text-text-muted font-mono text-sm">Loading your data...</p>
+            <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-coral mx-auto"></div>
+            <p class="mt-4 text-on-surface-variant font-mono text-sm">Loading your pockets...</p>
         </div>
     </div>
 
-    <div v-else class="w-full min-h-screen bg-bg-primary text-text-primary flex flex-col font-sans p-6 sm:p-10 select-none overflow-x-hidden selection:bg-neon-safe/30 relative">
-        <div v-if="store.syncFailed" class="fixed top-0 left-0 right-0 z-50 bg-neon-danger/20 border-b border-neon-danger px-4 py-2 text-center">
+    <!-- Main App Shell (Klip Dark-Mode Mobile-First Container) -->
+    <div v-else class="min-h-screen bg-surface text-on-surface font-body antialiased select-none">
+        <div v-if="store.syncFailed" class="fixed top-0 left-0 right-0 z-50 bg-neon-danger/20 border-b border-neon-danger px-4 py-2 text-center backdrop-blur-sm">
             <span class="text-neon-danger text-xs font-mono">⚠ Supabase sync failed — please check your internet connection</span>
         </div>
 
-        <div class="absolute top-4 left-0 w-full px-6 sm:px-10 flex justify-between z-20 pointer-events-none">
-            <div class="font-mono text-[10px] text-text-muted">V3.2 Beta Version • {{ currentDateStr }}</div>
-            <div class="font-mono text-[10px] text-text-muted hidden sm:flex gap-2 items-center">
-                <span v-if="store.isSyncing" class="text-neon-safe animate-pulse">SYNC: SYNCING...</span>
-                <span v-else-if="store.syncFailed" class="text-neon-danger">SYNC: FAILED</span>
-                <span v-else>SYNC: OK</span>
-                <span>OLED: ON</span>
-                <button @click="signOut" class="pointer-events-auto flex items-center gap-1 text-text-muted hover:text-neon-danger transition-colors ml-2">
-                    <LogOut :size="10" /> Sign Out
-                </button>
-            </div>
-        </div>
-
-        <header class="flex-none flex flex-col justify-center items-start border-b border-bg-surface mb-8 pb-8 mt-8 sm:mt-12">
-            <div class="w-full flex justify-between items-start">
-                <div class="text-text-muted text-xs font-mono uppercase tracking-[0.2em] mb-4">Total Sisa Saldo (Semua Pocket)</div>
-                <div class="flex gap-2 z-30">
-                    <button @click="showPerformance = !showPerformance; showHistory = false; if (!showPerformance) selectedMonth = new Date()" class="text-text-muted hover:text-text-primary transition-colors" :aria-label="showPerformance ? 'Tutup Performance' : 'Tampilkan Performance'">
-                        <BarChart3 :size="20" />
-                    </button>
-                    <button @click="showHistory = !showHistory; showPerformance = false" class="text-text-muted hover:text-text-primary transition-colors" :aria-label="showHistory ? 'Tutup Riwayat' : 'Tampilkan Riwayat'">
-                        <Clock :size="20" />
-                    </button>
-                </div>
-            </div>
-
-            <div class="flex items-baseline">
-                <span class="text-neon-safe font-mono text-xl sm:text-3xl font-bold mr-2 sm:mr-4">Rp</span>
-                <h1 class="text-[48px] sm:text-[80px] md:text-[112px] font-mono font-extrabold leading-none tracking-tighter text-white whitespace-nowrap">
-                    {{ formatRupiah(store.totalRemaining).replace("Rp", "").trim() }}
-                </h1>
-            </div>
-
-            <div class="mt-4 flex items-center gap-4">
-                <div
-                    :class="[
-                        'px-3 py-1 text-bg-primary text-[10px] font-bold uppercase rounded-sm',
-                        store.totalRemaining < 0 ? 'bg-neon-danger' : store.totalRemaining < store.totalAllocation * 0.2 ? 'bg-neon-warn' : 'bg-neon-safe',
-                    ]"
-                >
-                    {{ store.totalRemaining < 0 ? "Danger" : store.totalRemaining < store.totalAllocation * 0.2 ? "Warning" : "Aman" }}
-                </div>
-                <span class="text-text-muted font-mono text-sm">{{ daysRemaining }} Hari Menuju Reset</span>
-            </div>
-        </header>
-
-        <div class="flex-1 overflow-y-auto pb-32 no-scrollbar">
-            <Transition name="fade" mode="out-in">
-                <div v-if="showHistory" class="flex flex-col gap-2">
-                    <div class="flex justify-between items-end mb-4">
-                        <h2 class="text-text-muted text-[11px] uppercase font-bold tracking-[0.2em]">Aktivitas Terakhir</h2>
-                        <div class="h-px flex-1 mx-4 bg-bg-surface"></div>
-                        <div class="flex gap-4 items-center">
-                            <button @click="isTransferOpen = true" class="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-neon-warn hover:text-amber-400">
-                                <ArrowLeftRight :size="10" /> Transfer
-                            </button>
-                            <button @click="isPocketSettingsOpen = true" class="text-[10px] font-mono uppercase tracking-wider text-neon-safe hover:text-[#059669]"> Alokasi </button>
-                            <button @click="handleReset" class="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-neon-danger hover:text-red-400">
-                                <RefreshCw :size="12" /> Reset
-                            </button>
-                        </div>
+        <div class="min-h-screen max-w-md mx-auto bg-surface flex flex-col relative">
+            <!-- Top Header -->
+            <header class="px-5 pt-6 pb-4 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <div class="flex items-center gap-2">
+                        <span class="text-[11px] font-semibold uppercase tracking-[0.4px] text-on-surface-variant">
+                            {{ currentDateStr }}
+                        </span>
+                        <span class="font-mono text-[10px] text-on-surface-variant">
+                            •
+                            <span v-if="store.isSyncing" class="text-coral animate-pulse">SYNC: SYNCING...</span>
+                            <span v-else-if="store.syncFailed" class="text-neon-danger">SYNC: FAILED</span>
+                            <span v-else class="text-success">SYNC: OK</span>
+                        </span>
                     </div>
+                    <button @click="openDashboard" class="flex items-center gap-3 text-left group">
+                        <KosKasLogo :size="36" class="shadow-[0_4px_14px_rgba(16,185,129,0.18)] rounded-[9px] group-hover:scale-95 transition-transform" />
+                        <h1 class="font-headline text-[28px] leading-8 font-bold tracking-[-0.5px] text-on-surface">
+                            KosKas
+                        </h1>
+                    </button>
+                </div>
 
-                    <div v-if="store.transactions.length === 0" class="text-center text-text-muted py-10 font-mono text-sm"> Belum ada aktivitas transaksi. </div>
+                <div class="flex items-center gap-2">
+                    <button
+                        @click="signOut"
+                        aria-label="Sign Out"
+                        title="Sign Out"
+                        class="relative inline-flex items-center justify-center w-11 h-11 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors"
+                    >
+                        <LogOut :size="18" aria-hidden="true" />
+                    </button>
+                </div>
+            </header>
 
-                    <TransitionGroup v-else name="list" tag="div" class="space-y-2">
-                        <div v-for="tx in store.transactions" :key="tx.id" class="bg-bg-surface p-4 rounded-sm flex items-center justify-between group overflow-hidden relative">
-                            <div class="flex items-center gap-4 z-10 pointer-events-none">
-                                <div
-                                    class="w-2.5 h-2.5 rounded-full shrink-0"
-                                    :style="{
-                                        backgroundColor: tx.type === 'expense' ? getPocket(tx.fromPocketId)?.hexColor || '#EF4444' : '#F59E0B',
-                                    }"
-                                ></div>
+            <!-- Main Content -->
+            <main class="px-5 pb-32 flex flex-col gap-6 flex-1">
+                <Transition name="fade" mode="out-in">
+                    <!-- VIEW 1: HISTORY / ACTIVITY -->
+                    <div v-if="showHistory" class="flex flex-col gap-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="font-headline text-[22px] font-bold text-on-surface">Aktivitas Terakhir</h2>
+                            <div class="flex items-center gap-2">
+                                <button
+                                    @click="handleReset"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-lowest border border-outline-variant text-xs font-semibold text-neon-danger hover:bg-surface-container-low transition-colors"
+                                >
+                                    <RefreshCw :size="12" />
+                                    Reset
+                                </button>
+                            </div>
+                        </div>
 
-                                <div>
-                                    <div class="text-sm font-semibold text-text-primary">
-                                        <span v-if="tx.type === 'expense'">
-                                            {{ getPocket(tx.fromPocketId)?.name || "Pocket" }}
-                                        </span>
-                                        <span v-else-if="tx.isRollover"> Pangan Rollover </span>
-                                        <span v-else> Transfer </span>
+                        <div v-if="store.transactions.length === 0" class="bg-surface-container-lowest rounded-[24px] p-10 text-center text-on-surface-variant font-mono text-sm">
+                            Belum ada aktivitas transaksi.
+                        </div>
+
+                        <TransitionGroup v-else name="list" tag="div" class="flex flex-col gap-2">
+                            <article
+                                v-for="tx in store.transactions"
+                                :key="tx.id"
+                                class="bg-surface-container-lowest rounded-[24px] p-4 flex items-center justify-between gap-4 group relative overflow-hidden"
+                            >
+                                <div class="flex items-center gap-4 min-w-0">
+                                    <div
+                                        :class="[
+                                            'w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0',
+                                            tx.type === 'expense' ? 'bg-peach text-on-peach' : 'bg-lavender-soft text-on-lavender-soft',
+                                        ]"
+                                    >
+                                        <component
+                                            :is="tx.type === 'expense' ? resolveIcon(getPocket(tx.fromPocketId)?.icon || 'ShoppingBag') : tx.isRollover ? PiggyBank : ArrowLeftRight"
+                                            :size="18"
+                                        />
                                     </div>
-
-                                    <div class="text-[10px] text-text-muted font-mono mt-0.5">
-                                        {{ formatDateTime(tx.timestamp) }} •
-                                        <span v-if="tx.type === 'expense'"> Pengeluaran{{ tx.note ? ` (${tx.note})` : "" }} </span>
-                                        <span v-else-if="tx.isRollover"> Sisa pangan harian {{ tx.rolloverDate }} </span>
-                                        <span v-else>
-                                            {{ getPocket(tx.fromPocketId)?.name }} → {{ getPocket(tx.toPocketId)?.name }}
-                                            {{ tx.note ? ` (${tx.note})` : "" }}
+                                    <div class="flex flex-col gap-0.5 min-w-0">
+                                        <span class="text-[11px] font-semibold uppercase tracking-[0.4px] text-on-surface-variant truncate">
+                                            {{ formatDateTime(tx.timestamp) }}
+                                            <template v-if="tx.type === 'expense'"> · {{ getPocket(tx.fromPocketId)?.name || "Pocket" }}</template>
+                                            <template v-else-if="tx.isRollover"> · Rollover</template>
+                                            <template v-else> · Transfer</template>
                                         </span>
+                                        <h3 class="font-title text-[16px] font-semibold text-on-surface truncate">
+                                            <span v-if="tx.type === 'expense'">
+                                                {{ tx.note || getPocket(tx.fromPocketId)?.name || "Pengeluaran" }}
+                                            </span>
+                                            <span v-else-if="tx.isRollover">Sisa pangan harian {{ tx.rolloverDate }}</span>
+                                            <span v-else>
+                                                {{ getPocket(tx.fromPocketId)?.name }} → {{ getPocket(tx.toPocketId)?.name }}
+                                            </span>
+                                        </h3>
                                     </div>
                                 </div>
-                            </div>
 
-                            <div :class="['font-mono text-sm z-10 pointer-events-none', tx.type === 'expense' ? 'text-neon-danger' : 'text-text-muted']">
-                                {{ tx.type === "expense" ? "-" : "" }} {{ formatRupiah(tx.amount) }}
-                            </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <span
+                                        :class="[
+                                            'font-mono text-[15px] font-semibold tabular-nums',
+                                            tx.type === 'expense' ? 'text-on-surface' : 'text-success',
+                                        ]"
+                                    >
+                                        {{ tx.type === "expense" ? "-" : "+" }}{{ formatRupiah(tx.amount).replace("Rp", "").trim() }}
+                                    </span>
 
+                                    <button
+                                        v-if="!tx.isRollover"
+                                        @click="removeTransaction(tx.id)"
+                                        class="w-9 h-9 rounded-full bg-surface-container flex items-center justify-center text-on-surface-variant hover:text-neon-danger hover:bg-neon-danger/10 transition-colors"
+                                        :aria-label="`Hapus transaksi ${tx.id}`"
+                                    >
+                                        <Trash2 :size="15" />
+                                    </button>
+                                </div>
+                            </article>
+                        </TransitionGroup>
+                    </div>
+
+                    <!-- VIEW 2: PERFORMANCE / LAPORAN -->
+                    <div v-else-if="showPerformance" class="flex flex-col gap-6">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-2">
+                                <button
+                                    @click="selectedMonth = getPreviousMonth(selectedMonth)"
+                                    class="w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
+                                >
+                                    <ChevronLeft :size="18" />
+                                </button>
+                                <div class="flex flex-col">
+                                    <h2 class="font-headline text-[20px] font-bold text-on-surface leading-tight">{{ selectedMonthName }}</h2>
+                                    <span class="text-[11px] uppercase tracking-[0.4px] text-on-surface-variant font-semibold">Laporan Bulanan</span>
+                                </div>
+                                <button
+                                    @click="selectedMonth = getNextMonth(selectedMonth)"
+                                    :class="[
+                                        'w-9 h-9 rounded-full bg-surface-container-lowest border border-outline-variant flex items-center justify-center transition-colors',
+                                        isCurrentMonth(selectedMonth) ? 'text-on-surface-variant/30 cursor-not-allowed' : 'text-on-surface-variant hover:text-on-surface',
+                                    ]"
+                                    :disabled="isCurrentMonth(selectedMonth)"
+                                >
+                                    <ChevronRight :size="18" />
+                                </button>
+                            </div>
                             <button
-                                v-if="!tx.isRollover"
-                                @click="removeTransaction(tx.id)"
-                                class="absolute inset-y-0 right-0 w-16 bg-neon-danger flex items-center justify-center opacity-0 group-hover:opacity-100 sm:opacity-100 transition-opacity translate-x-full group-hover:translate-x-0 active:bg-red-600"
-                                style="-webkit-tap-highlight-color: transparent"
-                                :aria-label="`Hapus transaksi ${tx.id}`"
+                                v-if="!isCurrentMonth(selectedMonth)"
+                                @click="selectedMonth = new Date()"
+                                class="px-3 py-1.5 text-xs font-semibold text-coral bg-coral/10 rounded-full hover:bg-coral/20 transition-colors"
                             >
-                                <Trash2 :size="20" class="text-bg-primary" />
-                            </button>
-                        </div>
-                    </TransitionGroup>
-                </div>
-
-                <div v-else-if="showPerformance" class="flex flex-col gap-8">
-                    <div class="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-6 pb-6 border-b border-bg-surface">
-                        <div class="flex items-center gap-3">
-                            <button @click="selectedMonth = getPreviousMonth(selectedMonth)" class="text-text-muted hover:text-text-primary transition-colors p-1">
-                                <ChevronLeft :size="24" />
-                            </button>
-                            <div class="flex flex-col">
-                                <h2 class="text-text-primary text-2xl font-bold">{{ selectedMonthName }}</h2>
-                                <span class="text-text-muted text-xs mt-0.5">Laporan Bulanan</span>
-                            </div>
-                            <button @click="selectedMonth = getNextMonth(selectedMonth)" :class="['transition-colors p-1', isCurrentMonth(selectedMonth) ? 'text-text-muted/30 cursor-not-allowed' : 'text-text-muted hover:text-text-primary']" :disabled="isCurrentMonth(selectedMonth)">
-                                <ChevronRight :size="24" />
-                            </button>
-                        </div>
-                        <div class="flex gap-3 sm:ml-auto">
-                            <button v-if="!isCurrentMonth(selectedMonth)" @click="selectedMonth = new Date()" class="px-3 py-1.5 text-xs font-medium text-neon-safe border border-neon-safe/30 rounded hover:bg-neon-safe/10 transition-colors">
                                 Bulan Ini
                             </button>
-                            <button @click="showPerformance = false; showHistory = false" class="px-3 py-1.5 text-xs font-medium text-text-muted border border-bg-surface rounded hover:text-text-primary transition-colors flex items-center gap-1.5">
-                                <LayoutGrid :size="12" /> Dashboard
-                            </button>
                         </div>
-                    </div>
 
-                    <div class="relative overflow-hidden bg-bg-surface rounded-lg p-6 border-l-4" :class="monthlyPerformance.isOverallBoros ? 'border-neon-danger' : 'border-neon-safe'">
-                        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-                            <div class="flex items-center gap-4">
-                                <div class="p-3 rounded-lg" :class="monthlyPerformance.isOverallBoros ? 'bg-neon-danger/10' : 'bg-neon-safe/10'">
-                                    <component :is="monthlyPerformance.isOverallBoros ? TrendingUp : TrendingDown" :size="28" :class="monthlyPerformance.isOverallBoros ? 'text-neon-danger' : 'text-neon-safe'" />
-                                </div>
-                                <div>
-                                    <div class="text-text-muted text-sm font-medium mb-1">
-                                        {{ monthlyPerformance.isOverallBoros ? "Lebih Boros" : "Lebih Hemat" }} dari Bulan Lalu
+                        <!-- Comparison Card -->
+                        <section class="bg-lime text-on-lime rounded-[24px] p-6 flex flex-col gap-4">
+                            <div class="flex items-center justify-between">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-11 h-11 rounded-[14px] flex items-center justify-center" :class="monthlyPerformance.isOverallBoros ? 'bg-neon-danger/15' : 'bg-coral/15'">
+                                        <component :is="monthlyPerformance.isOverallBoros ? TrendingUp : TrendingDown" :size="22" :class="monthlyPerformance.isOverallBoros ? 'text-neon-danger' : 'text-coral'" />
                                     </div>
-                                    <div class="font-mono text-4xl font-bold" :class="monthlyPerformance.isOverallBoros ? 'text-neon-danger' : 'text-neon-safe'">
-                                        {{ monthlyPerformance.totalSpendingChange.toFixed(1) }}%
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="flex gap-6 lg:gap-10">
-                                <div>
-                                    <div class="text-text-muted text-xs font-medium mb-1">Total Pengeluaran</div>
-                                    <div class="font-mono text-2xl font-bold text-text-primary">{{ formatRupiah(monthlyPerformance.totalSpent) }}</div>
-                                </div>
-                                <div>
-                                    <div class="text-text-muted text-xs font-medium mb-1">Bulan Lalu</div>
-                                    <div class="font-mono text-2xl font-bold text-text-muted">{{ formatRupiah(monthlyPerformance.prevTotalSpent) }}</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div class="bg-bg-surface rounded-lg p-5 border border-bg-surface/50 hover:border-bg-surface transition-colors">
-                            <div class="text-text-muted text-xs font-medium mb-2">Total Alokasi</div>
-                            <div class="font-mono text-2xl font-bold text-text-primary">{{ formatRupiah(monthlyPerformance.totalAllocation) }}</div>
-                            <div class="mt-3 h-1.5 bg-bg-primary rounded-full overflow-hidden">
-                                <div class="h-full bg-neon-safe rounded-full" style="width: 100%"></div>
-                            </div>
-                        </div>
-                        <div class="bg-bg-surface rounded-lg p-5 border border-bg-surface/50 hover:border-bg-surface transition-colors">
-                            <div class="text-text-muted text-xs font-medium mb-2">Total Terpakai</div>
-                            <div class="font-mono text-2xl font-bold" :class="monthlyPerformance.overallUtilization > 80 ? 'text-neon-danger' : 'text-text-primary'">{{ formatRupiah(monthlyPerformance.totalSpent) }}</div>
-                            <div class="mt-3 h-1.5 bg-bg-primary rounded-full overflow-hidden">
-                                <div class="h-full rounded-full transition-all" :class="monthlyPerformance.overallUtilization > 80 ? 'bg-neon-danger' : monthlyPerformance.overallUtilization > 50 ? 'bg-neon-warn' : 'bg-neon-safe'" :style="{ width: `${Math.min(monthlyPerformance.overallUtilization, 100)}%` }"></div>
-                            </div>
-                        </div>
-                        <div class="bg-bg-surface rounded-lg p-5 border border-bg-surface/50 hover:border-bg-surface transition-colors">
-                            <div class="text-text-muted text-xs font-medium mb-2">Utilisasi Keseluruhan</div>
-                            <div class="font-mono text-2xl font-bold" :class="monthlyPerformance.overallUtilization > 80 ? 'text-neon-danger' : monthlyPerformance.overallUtilization > 50 ? 'text-neon-warn' : 'text-neon-safe'">
-                                {{ monthlyPerformance.overallUtilization.toFixed(1) }}%
-                            </div>
-                            <div class="mt-3 h-1.5 bg-bg-primary rounded-full overflow-hidden">
-                                <div class="h-full rounded-full transition-all" :class="monthlyPerformance.overallUtilization > 80 ? 'bg-neon-danger' : monthlyPerformance.overallUtilization > 50 ? 'bg-neon-warn' : 'bg-neon-safe'" :style="{ width: `${Math.min(monthlyPerformance.overallUtilization, 100)}%` }"></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="bg-bg-surface rounded-lg p-6">
-                        <div class="flex items-center justify-between mb-6">
-                            <h3 class="text-text-primary text-lg font-semibold">Analisis Per Pocket</h3>
-                            <div class="flex gap-4 text-xs">
-                                <span class="flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-neon-safe"></span>
-                                    <span class="text-text-muted">Hemat</span>
-                                </span>
-                                <span class="flex items-center gap-1.5">
-                                    <span class="w-2 h-2 rounded-full bg-neon-danger"></span>
-                                    <span class="text-text-muted">Boros</span>
-                                </span>
-                            </div>
-                        </div>
-
-                        <div v-if="monthlyPerformance.mostUsedPocket || monthlyPerformance.leastUsedPocket" class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 p-4 bg-bg-primary/30 rounded-lg">
-                            <div v-if="monthlyPerformance.mostUsedPocket" class="flex items-start gap-3">
-                                <div class="p-2 rounded bg-neon-danger/10 shrink-0">
-                                    <TrendingUp :size="16" class="text-neon-danger" />
-                                </div>
-                                <div>
-                                    <div class="text-text-muted text-xs mb-0.5">Paling Sering</div>
-                                    <div class="font-semibold text-text-primary">{{ monthlyPerformance.mostUsedPocket.name }}</div>
-                                    <div class="text-neon-danger text-sm font-mono mt-0.5">{{ monthlyPerformance.mostUsedPocket.utilization.toFixed(1) }}% · {{ monthlyPerformance.mostUsedPocket.transactionCount }}x transaksi</div>
-                                </div>
-                            </div>
-                            <div v-if="monthlyPerformance.leastUsedPocket" class="flex items-start gap-3">
-                                <div class="p-2 rounded bg-neon-safe/10 shrink-0">
-                                    <TrendingDown :size="16" class="text-neon-safe" />
-                                </div>
-                                <div>
-                                    <div class="text-text-muted text-xs mb-0.5">Paling Jarang</div>
-                                    <div class="font-semibold text-text-primary">{{ monthlyPerformance.leastUsedPocket.name }}</div>
-                                    <div class="text-neon-safe text-sm font-mono mt-0.5">{{ monthlyPerformance.leastUsedPocket.utilization.toFixed(1) }}% · {{ monthlyPerformance.leastUsedPocket.transactionCount }}x transaksi</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="space-y-5">
-                            <div v-for="pocket in monthlyPerformance.pockets" :key="pocket.id" class="group">
-                                <div class="flex items-center justify-between mb-2">
-                                    <div class="flex items-center gap-2.5">
-                                        <div :class="['w-8 h-8 rounded-lg flex items-center justify-center shrink-0', pocket.colorClass]">
-                                            <component :is="resolveIcon(pocket.icon)" :size="14" />
+                                    <div>
+                                        <div class="text-xs font-semibold text-on-surface-variant">
+                                            {{ monthlyPerformance.isOverallBoros ? "Lebih Boros" : "Lebih Hemat" }} dari Bulan Lalu
                                         </div>
-                                        <span class="font-medium text-text-primary">{{ pocket.name }}</span>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <span v-if="pocket.prevSpent > 0" class="text-xs font-mono px-2 py-0.5 rounded" :class="pocket.isBoros ? 'bg-neon-danger/10 text-neon-danger' : 'bg-neon-safe/10 text-neon-safe'">
-                                            {{ pocket.isBoros ? "Boros" : "Hemat" }} {{ pocket.spendingChange.toFixed(0) }}%
-                                        </span>
-                                        <span class="text-sm font-mono text-text-muted">{{ formatRupiah(pocket.spent) }} / {{ formatRupiah(pocket.allocation) }}</span>
+                                        <div class="font-headline text-[28px] font-extrabold tabular-nums" :class="monthlyPerformance.isOverallBoros ? 'text-neon-danger' : 'text-success'">
+                                            {{ monthlyPerformance.totalSpendingChange.toFixed(1) }}%
+                                        </div>
                                     </div>
                                 </div>
-                                <div class="h-3 bg-bg-primary rounded-full overflow-hidden">
-                                    <div
-                                        :class="['h-full rounded-full transition-all duration-300', pocket.colorClass]"
-                                        :style="{ width: `${Math.min(pocket.utilization, 100)}%` }"
-                                    ></div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3 pt-3 border-t border-outline-variant">
+                                <div>
+                                    <div class="text-[11px] uppercase tracking-[0.4px] text-on-surface-variant font-semibold">Total Pengeluaran</div>
+                                    <div class="font-mono text-base font-bold text-on-surface tabular-nums mt-0.5">{{ formatRupiah(monthlyPerformance.totalSpent) }}</div>
                                 </div>
-                                <div class="flex justify-between mt-1.5 text-xs text-text-muted font-mono">
-                                    <span>{{ pocket.utilization.toFixed(1) }}% terpakai</span>
-                                    <span>{{ pocket.transactionCount }}x transaksi</span>
+                                <div>
+                                    <div class="text-[11px] uppercase tracking-[0.4px] text-on-surface-variant font-semibold">Bulan Lalu</div>
+                                    <div class="font-mono text-base font-bold text-on-surface-variant tabular-nums mt-0.5">{{ formatRupiah(monthlyPerformance.prevTotalSpent) }}</div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 3 Stat Pills -->
+                        <div class="grid grid-cols-3 gap-2">
+                            <div class="bg-surface-container-lowest rounded-[20px] p-4">
+                                <div class="text-[11px] font-semibold text-on-surface-variant mb-1">Alokasi</div>
+                                <div class="font-mono text-sm font-bold text-on-surface tabular-nums truncate">{{ formatRupiah(monthlyPerformance.totalAllocation) }}</div>
+                            </div>
+                            <div class="bg-surface-container-lowest rounded-[20px] p-4">
+                                <div class="text-[11px] font-semibold text-on-surface-variant mb-1">Terpakai</div>
+                                <div class="font-mono text-sm font-bold tabular-nums truncate" :class="monthlyPerformance.overallUtilization > 80 ? 'text-neon-danger' : 'text-on-surface'">
+                                    {{ formatRupiah(monthlyPerformance.totalSpent) }}
+                                </div>
+                            </div>
+                            <div class="bg-surface-container-lowest rounded-[20px] p-4">
+                                <div class="text-[11px] font-semibold text-on-surface-variant mb-1">Utilisasi</div>
+                                <div class="font-mono text-sm font-bold tabular-nums" :class="monthlyPerformance.overallUtilization > 80 ? 'text-neon-danger' : monthlyPerformance.overallUtilization > 50 ? 'text-neon-warn' : 'text-success'">
+                                    {{ monthlyPerformance.overallUtilization.toFixed(1) }}%
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Per Pocket Analysis -->
+                        <div class="bg-surface-container-lowest rounded-[24px] p-5 flex flex-col gap-4">
+                            <div class="flex items-center justify-between">
+                                <h3 class="font-headline text-[18px] font-bold text-on-surface">Analisis Per Pocket</h3>
+                                <div class="flex gap-3 text-[11px] font-semibold text-on-surface-variant">
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-coral"></span>Hemat</span>
+                                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-neon-danger"></span>Boros</span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-4">
+                                <div v-for="pocket in monthlyPerformance.pockets" :key="pocket.id" class="flex flex-col gap-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-2.5">
+                                            <div :class="['w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0', pocket.colorClass]">
+                                                <component :is="resolveIcon(pocket.icon)" :size="14" />
+                                            </div>
+                                            <span class="font-title text-sm font-semibold text-on-surface">{{ pocket.name }}</span>
+                                        </div>
+                                        <div class="flex items-center gap-2">
+                                            <span v-if="pocket.prevSpent > 0" class="text-[11px] font-mono px-2 py-0.5 rounded-full" :class="pocket.isBoros ? 'bg-neon-danger/15 text-neon-danger' : 'bg-coral/15 text-success'">
+                                                {{ pocket.isBoros ? "Boros" : "Hemat" }} {{ pocket.spendingChange.toFixed(0) }}%
+                                            </span>
+                                            <span class="text-xs font-mono text-on-surface-variant tabular-nums">{{ formatRupiah(pocket.spent) }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="h-2 bg-surface-container rounded-full overflow-hidden">
+                                        <div :class="['h-full rounded-full transition-all duration-300', pocket.colorClass]" :style="{ width: `${Math.min(pocket.utilization, 100)}%` }"></div>
+                                    </div>
+                                    <div class="flex justify-between text-[11px] text-on-surface-variant font-mono">
+                                        <span>{{ pocket.utilization.toFixed(1) }}% terpakai</span>
+                                        <span>{{ pocket.transactionCount }}x transaksi</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                     </div>
 
-                    <div class="bg-bg-surface rounded-lg overflow-hidden">
-                        <div class="p-6 pb-4">
-                            <h3 class="text-text-primary text-lg font-semibold">Detail Per Pocket</h3>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="w-full text-sm">
-                                <thead>
-                                    <tr class="border-t border-b border-bg-surface bg-bg-primary/20">
-                                        <th class="text-left text-text-muted text-xs font-semibold py-3 px-4">Pocket</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">Alokasi</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">Terpakai</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">Sisa</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">Utilisasi</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">vs Bulan Lalu</th>
-                                        <th class="text-center text-text-muted text-xs font-semibold py-3 px-4">Transaksi</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="pocket in monthlyPerformance.pockets" :key="pocket.id" class="border-b border-bg-surface/30 hover:bg-bg-primary/20 transition-colors">
-                                        <td class="py-3.5 px-4">
-                                            <div class="flex items-center gap-2.5">
-                                                <div :class="['w-6 h-6 rounded-md flex items-center justify-center', pocket.colorClass]">
-                                                    <component :is="resolveIcon(pocket.icon)" :size="12" />
-                                                </div>
-                                                <span class="font-medium text-text-primary">{{ pocket.name }}</span>
-                                            </div>
-                                        </td>
-                                        <td class="text-right font-mono text-text-primary py-3.5 px-4">{{ formatRupiah(pocket.allocation) }}</td>
-                                        <td class="text-right font-mono text-neon-danger py-3.5 px-4">{{ formatRupiah(pocket.spent) }}</td>
-                                        <td class="text-right font-mono py-3.5 px-4" :class="pocket.isOver ? 'text-neon-danger' : 'text-neon-safe'">{{ formatRupiah(pocket.remaining) }}</td>
-                                        <td class="text-right font-mono py-3.5 px-4">
-                                            <span :class="pocket.isOver ? 'text-neon-danger font-semibold' : 'text-text-muted'">{{ pocket.utilization.toFixed(1) }}%</span>
-                                        </td>
-                                        <td class="text-right font-mono py-3.5 px-4">
-                                            <span v-if="pocket.prevSpent > 0" :class="pocket.isBoros ? 'text-neon-danger' : 'text-neon-safe'">
-                                                {{ pocket.isBoros ? "+" : "-" }}{{ pocket.spendingChange.toFixed(0) }}%
-                                            </span>
-                                            <span v-else class="text-text-muted">-</span>
-                                        </td>
-                                        <td class="text-center font-mono text-text-muted py-3.5 px-4">{{ pocket.transactionCount }}x</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
+                    <!-- VIEW 3: ALOKASI & PENGATURAN POCKET (PAGE) -->
+                    <div v-else-if="showAllocation" class="flex flex-col gap-5">
+                        <PocketSettingsModal :is-open="true" :as-page="true" @close="openDashboard" />
                     </div>
 
-                    <div class="bg-bg-surface rounded-lg overflow-hidden">
-                        <div class="p-6 pb-4">
-                            <h3 class="text-text-primary text-lg font-semibold">Riwayat Transaksi - {{ selectedMonthName }}</h3>
-                        </div>
-                        <div v-if="selectedMonthTransactions.length === 0" class="text-center text-text-muted py-12">
-                            <div class="text-4xl mb-2">📭</div>
-                            <p class="font-mono text-sm">Tidak ada transaksi pada bulan ini.</p>
-                        </div>
-                        <div v-else class="overflow-x-auto">
-                            <table class="w-full text-sm">
-                                <thead>
-                                    <tr class="border-t border-b border-bg-surface bg-bg-primary/20">
-                                        <th class="text-left text-text-muted text-xs font-semibold py-3 px-4">Tanggal</th>
-                                        <th class="text-left text-text-muted text-xs font-semibold py-3 px-4">Keterangan</th>
-                                        <th class="text-right text-text-muted text-xs font-semibold py-3 px-4">Jumlah</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="tx in selectedMonthTransactions" :key="tx.id" class="border-b border-bg-surface/30 hover:bg-bg-primary/20 transition-colors">
-                                        <td class="py-3 px-4 font-mono text-text-muted text-xs">{{ formatDateTime(tx.timestamp) }}</td>
-                                        <td class="py-3 px-4">
-                                            <div class="flex items-center gap-2.5">
-                                                <div
-                                                    class="w-2.5 h-2.5 rounded-full shrink-0"
-                                                    :style="{
-                                                        backgroundColor: tx.type === 'expense' ? getPocket(tx.fromPocketId)?.hexColor || '#EF4444' : '#F59E0B',
-                                                    }"
-                                                ></div>
-                                                <div>
-                                                    <div class="text-sm font-medium text-text-primary">
-                                                        <span v-if="tx.type === 'expense'">
-                                                            {{ getPocket(tx.fromPocketId)?.name || "Pocket" }}
-                                                        </span>
-                                                        <span v-else-if="tx.isRollover"> Pangan Rollover </span>
-                                                        <span v-else> Transfer </span>
-                                                    </div>
-                                                    <div class="text-xs text-text-muted font-mono mt-0.5">
-                                                        <span v-if="tx.type === 'expense'"> Pengeluaran{{ tx.note ? ` (${tx.note})` : "" }} </span>
-                                                        <span v-else-if="tx.isRollover"> Sisa pangan harian {{ tx.rolloverDate }} </span>
-                                                        <span v-else>
-                                                            {{ getPocket(tx.fromPocketId)?.name }} → {{ getPocket(tx.toPocketId)?.name }}
-                                                            {{ tx.note ? ` (${tx.note})` : "" }}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </td>
-                                        <td class="text-right font-mono text-sm py-3 px-4" :class="tx.type === 'expense' ? 'text-neon-danger' : 'text-text-muted'">
-                                            {{ tx.type === "expense" ? "-" : "" }} {{ formatRupiah(tx.amount) }}
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
+                    <!-- VIEW 4: DASHBOARD / POCKETS OVERVIEW -->
+                    <div v-else class="flex flex-col gap-6">
+                        <!-- Hero Balance Card (Klip Card-Action) -->
+                        <section aria-label="Total balance overview" class="bg-lime text-on-lime rounded-[24px] p-6 flex flex-col gap-4">
+                            <div class="flex items-center justify-between gap-4">
+                                <div class="flex flex-col gap-1 min-w-0">
+                                    <div class="flex items-center gap-1.5 text-on-surface-variant">
+                                        <Wallet :size="16" aria-hidden="true" />
+                                        <span class="text-sm font-semibold">Total Sisa Saldo</span>
+                                    </div>
+                                    <p class="font-headline text-[30px] leading-9 font-extrabold tracking-[-0.75px] tabular-nums text-on-surface truncate">
+                                        {{ formatRupiah(store.totalRemaining) }}
+                                    </p>
+                                    <p class="text-[13px] text-on-surface-variant font-medium">
+                                        dari {{ formatRupiah(store.totalAllocation) }} alokasi
+                                    </p>
+                                    <div class="flex items-center gap-2 mt-1 flex-wrap">
+                                        <span
+                                            :class="[
+                                                'px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-[0.4px]',
+                                                store.totalRemaining < 0
+                                                    ? 'bg-neon-danger text-white'
+                                                    : store.totalRemaining < store.totalAllocation * 0.2
+                                                      ? 'bg-neon-warn text-black'
+                                                      : 'bg-coral text-on-coral',
+                                            ]"
+                                        >
+                                            {{ store.totalRemaining < 0 ? "Danger" : store.totalRemaining < store.totalAllocation * 0.2 ? "Warning" : "Aman" }}
+                                        </span>
+                                        <span class="font-mono text-xs text-on-surface-variant">{{ daysRemaining }} Hari Menuju Reset</span>
+                                    </div>
+                                </div>
 
-                <div v-else class="flex-1 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                    <div
-                        :class="[
-                            'bg-bg-surface p-5 rounded-sm border-l-4 flex flex-col justify-between',
-                            dailyPanganStats.remainingToday < 0 ? 'border-neon-danger' : dailyPanganStats.remainingToday < dailyPanganStats.dailyTarget * 0.3 ? 'border-neon-warn' : 'border-neon-safe',
-                        ]"
-                    >
-                        <div>
-                            <div class="flex justify-between items-start mb-2">
-                                <span class="text-text-muted text-[11px] uppercase font-bold tracking-wider">Pangan Hari Ini</span>
-                                <span
+                                <!-- Progress Ring -->
+                                <div class="relative w-24 h-24 shrink-0 flex items-center justify-center" :aria-label="`${remainingPercentage} percent remaining`">
+                                    <svg class="w-24 h-24 -rotate-90" viewBox="0 0 100 100" aria-hidden="true">
+                                        <circle cx="50" cy="50" r="40" fill="none" stroke="#F4F4F5" stroke-opacity="0.14" stroke-width="10"></circle>
+                                        <circle
+                                            cx="50"
+                                            cy="50"
+                                            r="40"
+                                            fill="none"
+                                            :stroke="store.totalRemaining < 0 ? '#EF4444' : store.totalRemaining < store.totalAllocation * 0.2 ? '#F59E0B' : '#10B981'"
+                                            stroke-width="10"
+                                            stroke-linecap="round"
+                                            stroke-dasharray="251.2"
+                                            :stroke-dashoffset="ringDashOffset"
+                                            class="transition-all duration-300"
+                                        ></circle>
+                                    </svg>
+                                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                                        <span class="font-headline text-[22px] font-bold tabular-nums leading-none">{{ remainingPercentage }}</span>
+                                        <span class="text-[10px] font-semibold uppercase tracking-[0.4px] text-on-surface-variant">% SISA</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <footer class="grid grid-cols-2 gap-2">
+                                <button
+                                    @click="isTransferOpen = true"
+                                    type="button"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-primary text-on-primary hover:bg-primary-container active:scale-95 transition-all text-sm font-semibold"
+                                >
+                                    <ArrowLeftRight :size="16" aria-hidden="true" />
+                                    <span>Transfer</span>
+                                </button>
+
+                                <button
+                                    @click="openAllocation"
+                                    type="button"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-surface-container-lowest text-on-surface hover:bg-surface-container-low active:scale-95 transition-all text-sm font-semibold"
+                                >
+                                    <Settings :size="16" aria-hidden="true" />
+                                    <span>Alokasi</span>
+                                </button>
+                            </footer>
+                        </section>
+
+                        <!-- Your Pockets -->
+                        <section aria-label="Your pockets" class="flex flex-col gap-4">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <h2 class="font-headline text-[22px] font-bold tracking-[-0.4px] text-on-surface">
+                                    Pocket Kamu
+                                </h2>
+                                <button
+                                    @click="openAllocation"
+                                    class="inline-flex items-center gap-1 text-sm font-semibold text-on-surface hover:underline"
+                                >
+                                    <span>Atur</span>
+                                    <ArrowUpRight :size="15" aria-hidden="true" />
+                                </button>
+                            </div>
+
+                            <!-- Filter Tabs -->
+                            <div role="tablist" aria-label="Filter pockets" class="grid grid-cols-3 p-1 rounded-full bg-surface-container">
+                                <button
+                                    v-for="tab in [
+                                        { id: 'all', label: 'Semua' },
+                                        { id: 'spending', label: 'Harian' },
+                                        { id: 'saving', label: 'Tabungan' },
+                                    ]"
+                                    :key="tab.id"
+                                    role="tab"
+                                    :aria-selected="pocketFilter === tab.id"
+                                    @click="pocketFilter = tab.id as 'all' | 'spending' | 'saving'"
                                     :class="[
-                                        'font-mono text-xs',
-                                        dailyPanganStats.remainingToday < 0
-                                            ? 'text-neon-danger'
-                                            : dailyPanganStats.remainingToday < dailyPanganStats.dailyTarget * 0.3
-                                              ? 'text-neon-warn'
-                                              : 'text-neon-safe',
+                                        'py-2 px-3 rounded-full text-sm font-semibold text-center transition-colors',
+                                        pocketFilter === tab.id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:text-on-surface',
                                     ]"
                                 >
-                                    {{ dailyPanganStats.remainingToday < 0 ? "OVER" : "SISA" }}
-                                </span>
+                                    {{ tab.label }}
+                                </button>
                             </div>
-                            <div :class="['font-mono text-2xl font-bold mb-1', dailyPanganStats.remainingToday < 0 ? 'text-neon-danger' : 'text-text-primary']">
-                                {{ formatRupiah(dailyPanganStats.remainingToday) }}
-                            </div>
-                            <div class="text-text-muted text-[10px]">Tersedia Hari Ini (Target: {{ formatRupiah(dailyPanganStats.dailyTarget) }}/hari)</div>
-                        </div>
-                        <div class="w-full h-2 bg-[#1E1E1E] rounded-xs mt-4 overflow-hidden">
-                            <div
-                                :class="[
-                                    'h-full transition-all duration-300 ease-out',
-                                    dailyPanganStats.remainingToday < 0 ? 'bg-neon-danger' : dailyPanganStats.remainingToday < dailyPanganStats.dailyTarget * 0.3 ? 'bg-neon-warn' : 'bg-neon-safe',
-                                ]"
-                                :style="{ width: `${Math.min((dailyPanganStats.spentToday / (dailyPanganStats.dailyTarget || 1)) * 100, 100)}%` }"
-                            ></div>
-                        </div>
-                    </div>
 
-                    <div
-                        v-for="pocket in store.pockets"
-                        :key="pocket.id"
-                        class="bg-bg-surface p-5 rounded-sm border-l-4 flex flex-col justify-between border-l-current"
-                        :style="{ borderLeftColor: pocketMap[pocket.id]?.hexColor || '#10B981' }"
-                    >
-                        <div>
-                            <div class="flex justify-between items-start mb-2">
-                                <div class="flex items-center gap-2">
-                                    <div :class="['w-6 h-6 rounded flex items-center justify-center', pocket.colorClass]">
-                                        <component :is="resolveIcon(pocket.icon)" :size="12" />
+                            <!-- 2-Column Pockets Grid -->
+                            <div class="grid grid-cols-2 gap-2 items-stretch">
+                                <!-- Daily Pangan Card -->
+                                <div
+                                    v-if="pocketFilter !== 'saving'"
+                                    @click="openKeypad(POCKET_IDS.PANGAN)"
+                                    class="cursor-pointer h-full bg-peach text-on-peach rounded-[24px] p-4 flex flex-col justify-between gap-4 hover:opacity-90 transition-opacity"
+                                >
+                                    <header class="flex items-center justify-between gap-1">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            <ShoppingBag :size="16" class="text-coral shrink-0" aria-hidden="true" />
+                                            <h3 class="font-title text-[15px] font-semibold truncate">Pangan Hari Ini</h3>
+                                        </div>
+                                    </header>
+                                    <div class="flex flex-col gap-1.5">
+                                        <div class="flex items-baseline gap-1 flex-wrap">
+                                            <span
+                                                :class="[
+                                                    'font-headline text-[18px] font-bold tabular-nums',
+                                                    dailyPanganStats.remainingToday < 0 ? 'text-neon-danger' : 'text-on-surface',
+                                                ]"
+                                            >
+                                                {{ formatRupiah(dailyPanganStats.remainingToday) }}
+                                            </span>
+                                        </div>
+                                        <p class="text-[12px] text-on-surface-variant">
+                                            Target {{ formatRupiah(dailyPanganStats.dailyTarget) }}/hari
+                                        </p>
                                     </div>
-                                    <span class="text-text-muted text-[11px] uppercase font-bold tracking-wider">{{ pocket.name }}</span>
                                 </div>
-                                <span :class="['font-mono text-xs', pocketStats[pocket.id]?.isOver ? 'text-neon-danger' : 'text-neon-safe']">
-                                    {{ pocketStats[pocket.id]?.isOver ? "OVER" : "AMAN" }}
-                                </span>
+
+                                <!-- Dynamic Pocket Cards -->
+                                <div
+                                    v-for="(pocket, idx) in filteredPockets"
+                                    :key="pocket.id"
+                                    @click="openKeypad(pocket.id)"
+                                    :class="[
+                                        'cursor-pointer h-full rounded-[24px] p-4 flex flex-col justify-between gap-4 transition-colors',
+                                        getPocketCardTone(idx),
+                                    ]"
+                                >
+                                    <header class="flex items-center justify-between gap-1">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            <component :is="resolveIcon(pocket.icon)" :size="16" class="shrink-0" aria-hidden="true" />
+                                            <h3 class="font-title text-[15px] font-semibold truncate">{{ pocket.name }}</h3>
+                                        </div>
+                                        <span
+                                            :class="[
+                                                'font-mono text-[10px] font-bold uppercase shrink-0',
+                                                pocketStats[pocket.id]?.isOver ? 'text-neon-danger' : 'text-success',
+                                            ]"
+                                        >
+                                            {{ pocketStats[pocket.id]?.isOver ? "OVER" : "AMAN" }}
+                                        </span>
+                                    </header>
+
+                                    <div class="flex flex-col gap-2">
+                                        <div class="flex flex-col">
+                                            <span
+                                                :class="[
+                                                    'font-headline text-[18px] font-bold tabular-nums truncate',
+                                                    pocketStats[pocket.id]?.isOver ? 'text-neon-danger' : 'text-on-surface',
+                                                ]"
+                                            >
+                                                {{ formatRupiah(store.pocketBalances[pocket.id] || 0) }}
+                                            </span>
+                                            <span class="text-[12px] text-on-surface-variant tabular-nums truncate">
+                                                / {{ formatRupiah(pocket.allocation) }}
+                                            </span>
+                                        </div>
+
+                                        <!-- 5-Segment Pill Indicator -->
+                                        <div class="grid grid-cols-5 gap-1" aria-hidden="true">
+                                            <span
+                                                v-for="seg in 5"
+                                                :key="seg"
+                                                :class="[
+                                                    'h-1.5 rounded-full transition-all',
+                                                    seg <= getFilledSegments(pocket.id, pocket.allocation)
+                                                        ? pocketStats[pocket.id]?.isOver
+                                                            ? 'bg-neon-danger'
+                                                            : 'bg-primary'
+                                                        : 'bg-lavender',
+                                                ]"
+                                            ></span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
-                            <div :class="['font-mono text-2xl font-bold mb-1', pocketStats[pocket.id]?.isOver ? 'text-neon-danger' : 'text-text-primary']">
-                                {{ formatRupiah(store.pocketBalances[pocket.id] || 0) }}
+                        </section>
+
+                        <!-- Recent Moves Preview -->
+                        <section aria-label="Recent pocket activity" class="flex flex-col gap-4">
+                            <div class="flex items-baseline justify-between gap-2">
+                                <h2 class="font-headline text-[22px] font-bold tracking-[-0.4px] text-on-surface">
+                                    Aktivitas Terakhir
+                                </h2>
+                                <button @click="openHistory" class="inline-flex items-center gap-1 text-sm font-semibold text-on-surface hover:underline">
+                                    <span>Lihat semua</span>
+                                    <ArrowUpRight :size="15" aria-hidden="true" />
+                                </button>
                             </div>
-                            <div :class="['text-[10px]', pocketStats[pocket.id]?.isOver ? 'text-neon-danger uppercase font-bold' : 'text-text-muted']">
-                                {{ pocketStats[pocket.id]?.isOver ? "Rem Dulu, Bro" : "Sisa Saldo" }}
+
+                            <div v-if="recentTransactions.length === 0" class="bg-surface-container-lowest rounded-[24px] p-6 text-center text-on-surface-variant text-sm">
+                                Belum ada transaksi bulan ini.
                             </div>
-                        </div>
-                        <div class="w-full h-2 bg-[#1E1E1E] rounded-xs mt-4 overflow-hidden">
-                            <div :class="['h-full transition-all duration-300 ease-out', pocket.colorClass]" :style="{ width: `${pocketStats[pocket.id]?.percentage || 0}%` }"></div>
-                        </div>
+
+                            <div v-else class="flex flex-col gap-2">
+                                <article
+                                    v-for="tx in recentTransactions"
+                                    :key="tx.id"
+                                    class="bg-surface-container-lowest rounded-[24px] p-4 flex items-center justify-between gap-4"
+                                >
+                                    <div class="flex items-center gap-4 min-w-0">
+                                        <div
+                                            :class="[
+                                                'w-12 h-12 rounded-[16px] flex items-center justify-center shrink-0',
+                                                tx.type === 'expense' ? 'bg-peach text-on-peach' : 'bg-lavender-soft text-on-lavender-soft',
+                                            ]"
+                                        >
+                                            <component
+                                                :is="tx.type === 'expense' ? resolveIcon(getPocket(tx.fromPocketId)?.icon || 'ShoppingBag') : tx.isRollover ? PiggyBank : ArrowLeftRight"
+                                                :size="18"
+                                            />
+                                        </div>
+                                        <div class="flex flex-col gap-0.5 min-w-0">
+                                            <span class="text-[11px] font-semibold uppercase tracking-[0.4px] text-on-surface-variant truncate">
+                                                {{ formatDateTime(tx.timestamp) }}
+                                                <template v-if="tx.type === 'expense'"> · {{ getPocket(tx.fromPocketId)?.name || "Pocket" }}</template>
+                                                <template v-else> · Transfer</template>
+                                            </span>
+                                            <h3 class="font-title text-[16px] font-semibold text-on-surface truncate">
+                                                <span v-if="tx.type === 'expense'">{{ tx.note || getPocket(tx.fromPocketId)?.name || "Pengeluaran" }}</span>
+                                                <span v-else-if="tx.isRollover">Pangan Rollover</span>
+                                                <span v-else>{{ getPocket(tx.fromPocketId)?.name }} → {{ getPocket(tx.toPocketId)?.name }}</span>
+                                            </h3>
+                                        </div>
+                                    </div>
+                                    <span
+                                        :class="[
+                                            'font-title text-[16px] font-semibold tabular-nums shrink-0',
+                                            tx.type === 'expense' ? 'text-on-surface' : 'text-success',
+                                        ]"
+                                    >
+                                        {{ tx.type === "expense" ? "-" : "+" }}{{ formatRupiah(tx.amount).replace("Rp", "").trim() }}
+                                    </span>
+                                </article>
+                            </div>
+                        </section>
                     </div>
-                </div>
-            </Transition>
-        </div>
+                </Transition>
+            </main>
 
-        <div class="fixed bottom-8 sm:bottom-12 right-8 sm:right-12 z-30 flex gap-4">
-            <div v-if="!showHistory" class=" flex gap-4">
+            <!-- Floating Add Expense Button -->
+            <div v-if="!showAllocation" class="fixed bottom-24 right-5 z-30 md:right-[calc(50%-13rem)]">
                 <button
-                    @click="isTransferOpen = true"
-                    class="pointer-events-auto flex items-center gap-2 bg-[#1E1E1E]/95 border border-white/5 px-4 py-3 rounded text-xs font-bold uppercase tracking-wider text-neon-warn hover:text-amber-400 hover:bg-[#2A2A2A] shadow-lg w-fit h-fit"
-                >
-                    <ArrowLeftRight :size="14" />
-                    Transfer
-                </button>
-                <button
-                    @click="isPocketSettingsOpen = true"
-                    class="pointer-events-auto flex items-center gap-2 bg-[#1E1E1E]/95 border border-white/5 px-4 py-3 rounded text-xs font-bold uppercase tracking-wider text-neon-safe hover:text-[#059669] hover:bg-[#2A2A2A] shadow-lg w-fit h-fit"
-                >
-                    <Settings :size="14" />
-                    Alokasi
-                </button>
-            </div>
-
-            <div class="">
-                <button
-                    @click="isKeypadOpen = true"
-                    class="w-16 h-16 sm:w-20 sm:h-20 bg-neon-safe text-bg-primary rounded-full flex items-center justify-center shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:scale-95 active:scale-90 transition-transform"
+                    @click="openKeypad()"
+                    class="w-14 h-14 bg-coral text-on-coral rounded-full flex items-center justify-center shadow-[0_8px_24px_rgba(16,185,129,0.35)] hover:scale-95 active:scale-90 transition-transform"
                     aria-label="Tambah pengeluaran baru"
                 >
-                    <Plus :size="36" :stroke-width="2.5" />
+                    <Plus :size="28" :stroke-width="2.5" />
                 </button>
             </div>
+
+            <!-- Floating iPhone-Style Glassmorphism Dock Navigation -->
+            <nav
+                aria-label="Primary navigation"
+                class="fixed bottom-4 left-4 right-4 max-w-[calc(28rem-2rem)] mx-auto rounded-[28px] bg-surface-container-lowest/65 backdrop-blur-xl border border-white/10 shadow-[0_12px_40px_rgba(0,0,0,0.55)] px-3 py-2 z-20"
+            >
+                <ul class="grid grid-cols-4 items-center gap-1">
+                    <li>
+                        <button
+                            @click="openDashboard"
+                            class="w-full flex flex-col items-center gap-1 py-1 rounded-[20px] transition-colors"
+                            :aria-current="!showHistory && !showPerformance && !showAllocation ? 'page' : undefined"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors',
+                                    !showHistory && !showPerformance && !showAllocation ? 'bg-coral text-on-coral' : 'text-on-surface-variant',
+                                ]"
+                            >
+                                <LayoutGrid :size="20" />
+                            </span>
+                            <span class="text-[11px] font-semibold" :class="!showHistory && !showPerformance && !showAllocation ? 'text-on-surface' : 'text-on-surface-variant'">
+                                Pockets
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                            @click="openHistory"
+                            class="w-full flex flex-col items-center gap-1 py-1 rounded-[20px] transition-colors"
+                            :aria-current="showHistory ? 'page' : undefined"
+                            aria-label="Tampilkan Riwayat"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors',
+                                    showHistory ? 'bg-coral text-on-coral' : 'text-on-surface-variant',
+                                ]"
+                            >
+                                <Clock :size="20" />
+                            </span>
+                            <span class="text-[11px] font-semibold" :class="showHistory ? 'text-on-surface' : 'text-on-surface-variant'">
+                                Riwayat
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                            @click="openPerformance"
+                            class="w-full flex flex-col items-center gap-1 py-1 rounded-[20px] transition-colors"
+                            :aria-current="showPerformance ? 'page' : undefined"
+                            aria-label="Tampilkan Performance"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors',
+                                    showPerformance ? 'bg-coral text-on-coral' : 'text-on-surface-variant',
+                                ]"
+                            >
+                                <BarChart3 :size="20" />
+                            </span>
+                            <span class="text-[11px] font-semibold" :class="showPerformance ? 'text-on-surface' : 'text-on-surface-variant'">
+                                Laporan
+                            </span>
+                        </button>
+                    </li>
+                    <li>
+                        <button
+                            @click="openAllocation"
+                            class="w-full flex flex-col items-center gap-1 py-1 rounded-[20px] transition-colors"
+                            :aria-current="showAllocation ? 'page' : undefined"
+                            aria-label="Tampilkan Alokasi"
+                        >
+                            <span
+                                :class="[
+                                    'inline-flex items-center justify-center px-4 py-1 rounded-full transition-colors',
+                                    showAllocation ? 'bg-coral text-on-coral' : 'text-on-surface-variant',
+                                ]"
+                            >
+                                <Settings :size="20" />
+                            </span>
+                            <span class="text-[11px] font-semibold" :class="showAllocation ? 'text-on-surface' : 'text-on-surface-variant'">
+                                Alokasi
+                            </span>
+                        </button>
+                    </li>
+                </ul>
+            </nav>
         </div>
 
-        <KeypadModal :is-open="isKeypadOpen" @close="isKeypadOpen = false" @save="handleAddExpense" />
-
-        <PocketSettingsModal :is-open="isPocketSettingsOpen" @close="isPocketSettingsOpen = false" />
-
+        <KeypadModal :is-open="isKeypadOpen" :initial-pocket-id="selectedKeypadPocketId" @close="isKeypadOpen = false" @save="handleAddExpense" />
         <TransferModal :is-open="isTransferOpen" @close="isTransferOpen = false" />
     </div>
 </template>

@@ -165,39 +165,38 @@ describe('Visual & Layout', () => {
       });
     });
 
-    it('modal background uses dark surface color (bg-bg-surface)', () => {
+    it('modal background uses dark surface color (bg-surface-container-lowest)', () => {
       const wrapper = mountKeypad();
       const modalContent = wrapper.find('.fixed.bottom-0');
-      expect(modalContent.classes()).toContain('bg-bg-surface');
+      expect(modalContent.classes()).toContain('bg-surface-container-lowest');
     });
 
-    it('backdrop uses dark overlay (bg-black bg-opacity-60)', () => {
+    it('backdrop uses dark overlay (bg-black/65)', () => {
       const wrapper = mountKeypad();
       const backdrop = wrapper.find('.fixed.inset-0');
-      expect(backdrop.classes()).toContain('bg-black');
-      expect(backdrop.classes()).toContain('bg-opacity-60');
+      expect(backdrop.classes()).toContain('bg-black/65');
     });
 
-    it('save button uses neon-safe color when enabled', async () => {
+    it('save button uses coral color when enabled', async () => {
       const wrapper = mountKeypad();
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
       await keys[0].trigger('click'); // type 1
 
       const saveBtn = wrapper.findAll('button').filter((b) => b.text().trim() === 'Simpan')[0];
-      expect(saveBtn.classes()).toContain('bg-neon-safe');
+      expect(saveBtn.classes()).toContain('bg-coral');
     });
 
     it('save button uses muted color when disabled', () => {
       const wrapper = mountKeypad();
       const saveBtn = wrapper.findAll('button').filter((b) => b.text().trim() === 'Simpan')[0];
-      expect(saveBtn.classes()).toContain('bg-[#1E1E1E]');
-      expect(saveBtn.classes()).toContain('text-text-muted');
+      expect(saveBtn.classes()).toContain('bg-surface-container');
+      expect(saveBtn.classes()).toContain('text-on-surface-variant');
     });
 
-    it('active keypad button has pressed state class (active:bg-white)', () => {
+    it('active keypad button has pressed state class (active:bg-primary)', () => {
       const wrapper = mountKeypad();
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
-      expect(keys[0].classes().some((c) => c.includes('active:bg-white'))).toBe(true);
+      expect(keys[0].classes().some((c) => c.includes('active:bg-primary'))).toBe(true);
     });
   });
 
@@ -210,23 +209,23 @@ describe('Visual & Layout', () => {
     });
     }
 
-    it('header uses uppercase tracking-wider for tactical style', () => {
+    it('header uses headline font and bold styling', () => {
       const wrapper = mountSettings();
       const header = wrapper.find('h2');
-      expect(header.classes()).toContain('uppercase');
-      expect(header.classes()).toContain('tracking-wider');
+      expect(header.classes()).toContain('font-headline');
+      expect(header.classes()).toContain('font-bold');
     });
 
-    it('monthly fund display uses neon-safe color', () => {
+    it('monthly fund display uses coral color', () => {
       const wrapper = mountSettings();
-      const monthlyFundEl = wrapper.find('.text-neon-safe.font-mono.text-3xl');
+      const monthlyFundEl = wrapper.find('.text-coral.font-headline.text-3xl');
       expect(monthlyFundEl.exists()).toBe(true);
     });
 
-    it('saving allocation section uses pink accent (#EC4899)', () => {
+    it('saving allocation section uses lavender-soft card surface', () => {
       const wrapper = mountSettings();
       const html = wrapper.html();
-      expect(html).toContain('#EC4899');
+      expect(html).toContain('bg-lavender-soft');
     });
 
     it('overbudget warning structure exists in template (conditional)', () => {
@@ -243,11 +242,11 @@ describe('Visual & Layout', () => {
       expect(modal.attributes('style')).toContain('height: 90vh');
     });
 
-    it('pocket items use bg-bg-primary for card backgrounds', () => {
+    it('pocket items use bg-surface for card backgrounds', () => {
       const wrapper = mountSettings();
       // Look for pocket card elements by their structure
       const html = wrapper.html();
-      expect(html).toContain('bg-bg-primary');
+      expect(html).toContain('bg-surface');
     });
   });
 
@@ -260,10 +259,10 @@ describe('Visual & Layout', () => {
     });
     }
 
-    it('header icon uses neon-safe color', () => {
+    it('header icon uses coral color', () => {
       const wrapper = mountTransfer();
       const html = wrapper.html();
-      expect(html).toContain('text-neon-safe');
+      expect(html).toContain('text-coral');
     });
 
     it('amount display uses font-mono for numbers', () => {
@@ -285,29 +284,31 @@ describe('Visual & Layout', () => {
   });
 
   describe('App.vue dashboard visual design', () => {
-    it('total balance uses font-mono for large number display', () => {
+    it('total balance uses font-headline with tabular-nums for large number display', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const balanceEl = wrapper.find('h1');
-      expect(balanceEl.classes()).toContain('font-mono');
+      const balanceEl = wrapper.find('section[aria-label="Total balance overview"] p');
+      expect(balanceEl.classes()).toContain('font-headline');
+      expect(balanceEl.classes()).toContain('tabular-nums');
     });
 
     it('status badge uses uppercase font-bold for tactical style', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const badge = wrapper.find('.px-3.py-1');
+      const badge = wrapper.find('span.rounded-full.uppercase.font-bold');
+      expect(badge.exists()).toBe(true);
       expect(badge.classes()).toContain('uppercase');
       expect(badge.classes()).toContain('font-bold');
     });
 
-    it('pocket cards use border-l-4 for left accent border', () => {
+    it('pocket cards use rounded-[24px] cards in a 2-column grid', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const cards = wrapper.findAll('.border-l-4');
+      const cards = wrapper.findAll('.grid.grid-cols-2 > div');
       expect(cards.length).toBeGreaterThan(0);
     });
 
-    it('dark theme uses bg-bg-primary for main background', () => {
+    it('dark theme uses bg-surface for main background', () => {
       const { wrapper } = mountAuthenticatedApp();
       const html = wrapper.html();
-      expect(html).toContain('bg-bg-primary');
+      expect(html).toContain('bg-surface');
     });
 
     it('progress bars use transition-all for animation', () => {
@@ -344,96 +345,83 @@ describe('Responsive Design', () => {
     it('keypad buttons have sm: height variant for larger screens', () => {
       const wrapper = mountKeypad();
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
-      expect(keys[0].classes().some((c) => c.includes('sm:h-20'))).toBe(true);
+      expect(keys[0].classes().some((c) => c.includes('sm:h-16'))).toBe(true);
     });
 
-    it('keypad buttons have base h-16 for mobile', () => {
+    it('keypad buttons have base h-14 for mobile', () => {
       const wrapper = mountKeypad();
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
-      expect(keys[0].classes()).toContain('h-16');
+      expect(keys[0].classes()).toContain('h-14');
     });
   });
 
   describe('App.vue responsive layout', () => {
-    it('main container uses p-6 for mobile and sm:p-10 for larger screens', () => {
+    it('main container uses max-w-md centered mobile-first layout', () => {
       const { wrapper } = mountAuthenticatedApp();
-      // Find the main app container (the one with min-h-screen and flex flex-col)
-      const mainDivs = wrapper.findAll('div');
-      const mainContainer = mainDivs.find((d) =>
-        d.classes().includes('min-h-screen') && d.classes().includes('flex') && d.classes().includes('flex-col')
-      );
-      if (mainContainer) {
-        expect(mainContainer.classes()).toContain('p-6');
-        expect(mainContainer.classes().some((c) => c.includes('sm:p-10'))).toBe(true);
-      }
+      const mainContainer = wrapper.find('.max-w-md.mx-auto');
+      expect(mainContainer.exists()).toBe(true);
     });
 
-    it('dashboard grid uses grid-cols-1 for mobile', () => {
+    it('pockets grid uses grid-cols-2 layout', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const grid = wrapper.find('.grid.grid-cols-1');
+      const grid = wrapper.find('section[aria-label="Your pockets"] .grid.grid-cols-2');
       expect(grid.exists()).toBe(true);
     });
 
-    it('dashboard grid expands to sm:grid-cols-2 at tablet', () => {
+    it('filter tabs use grid-cols-3 pill layout', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const grid = wrapper.find('.grid');
-      if (grid.exists()) {
-        expect(grid.classes().some((c) => c.includes('sm:grid-cols-2'))).toBe(true);
-      }
+      const tabs = wrapper.find('[role="tablist"]');
+      expect(tabs.exists()).toBe(true);
+      expect(tabs.classes()).toContain('grid-cols-3');
     });
 
-    it('dashboard grid expands to lg:grid-cols-4 at desktop', () => {
+    it('bottom navigation uses 4-column grid', () => {
       const { wrapper } = mountAuthenticatedApp();
-      const grid = wrapper.find('.grid');
-      if (grid.exists()) {
-        expect(grid.classes().some((c) => c.includes('lg:grid-cols-4'))).toBe(true);
-      }
+      const navList = wrapper.find('nav ul');
+      expect(navList.exists()).toBe(true);
+      expect(navList.classes()).toContain('grid-cols-4');
     });
 
-    it('FAB button uses w-16 h-16 for mobile and sm:w-20 sm:h-20 for larger', () => {
+    it('FAB button uses w-14 h-14 rounded-full', () => {
       const { wrapper } = mountAuthenticatedApp();
       const fab = wrapper.find('button[aria-label="Tambah pengeluaran baru"]');
       if (fab.exists()) {
         const classes = fab.classes();
-        expect(classes).toContain('w-16');
-        expect(classes).toContain('h-16');
-        expect(classes.some((c) => c.includes('sm:w-20'))).toBe(true);
-        expect(classes.some((c) => c.includes('sm:h-20'))).toBe(true);
+        expect(classes).toContain('w-14');
+        expect(classes).toContain('h-14');
+        expect(classes).toContain('rounded-full');
       }
     });
 
-    it('FAB container uses bottom-8 for mobile and sm:bottom-12 for larger', () => {
+    it('FAB container uses bottom-24 above bottom navigation', () => {
       const { wrapper } = mountAuthenticatedApp();
-      // Find the fixed FAB container
       const fixedDivs = wrapper.findAll('div.fixed');
       const fabContainer = fixedDivs.find((d) =>
-        d.classes().some((c) => c.includes('bottom-8'))
+        d.classes().some((c) => c.includes('bottom-24'))
       );
-      if (fabContainer) {
-        expect(fabContainer.classes().some((c) => c.includes('sm:bottom-12'))).toBe(true);
-      }
+      expect(fabContainer?.exists()).toBe(true);
     });
   });
 
   describe('Touch targets', () => {
-    it('keypad buttons meet 44px minimum touch target (h-16 = 64px)', () => {
+    it('keypad buttons meet 44px minimum touch target (h-14 = 56px)', () => {
       const { pinia } = createTestStore();
       const wrapper = mount(KeypadModal, {
         props: { isOpen: true },
     global: { plugins: [pinia] },
     });
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
-      expect(keys[0].classes()).toContain('h-16');
+      expect(keys[0].classes()).toContain('h-14');
     });
 
-    it('save button meets touch target (h-16 = 64px)', () => {
+    it('save button meets touch target (h-14 = 56px)', () => {
       const { pinia } = createTestStore();
       const wrapper = mount(KeypadModal, {
         props: { isOpen: true },
     global: { plugins: [pinia] },
     });
       const saveBtn = wrapper.findAll('button').filter((b) => b.text().trim() === 'Simpan')[0];
-      expect(saveBtn.classes()).toContain('h-16');
+      expect(saveBtn.classes()).toContain('h-14');
     });
 
     it('pocket selector buttons have adequate padding (px-4 py-2)', () => {
@@ -548,14 +536,14 @@ describe('Interaction & Feedback', () => {
   });
 
   describe('Keypad button active states', () => {
-    it('keypad buttons have active:bg-white for pressed feedback', () => {
+    it('keypad buttons have active:bg-primary for pressed feedback', () => {
       const { pinia } = createTestStore();
       const wrapper = mount(KeypadModal, {
         props: { isOpen: true },
     global: { plugins: [pinia] },
     });
       const keys = wrapper.findAll('.grid.grid-cols-3 button');
-      expect(keys[0].classes().some((c) => c.includes('active:bg-white'))).toBe(true);
+      expect(keys[0].classes().some((c) => c.includes('active:bg-primary'))).toBe(true);
     });
 
     it('keypad buttons have transition-colors for smooth state changes', () => {

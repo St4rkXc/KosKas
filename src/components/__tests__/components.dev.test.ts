@@ -133,8 +133,8 @@ describe('KeypadModal.vue', () => {
     const buttons = wrapper.findAll('.flex.overflow-x-auto button');
     const panganBtn = buttons.find((b) => b.text() === 'Pangan');
     expect(panganBtn).toBeTruthy();
-    // Active pocket has the color class bg-[#10B981]
-    expect(panganBtn!.classes().some((c) => c.includes('bg-[#10B981'))).toBe(true);
+    // Active pocket has the active pill class bg-primary
+    expect(panganBtn!.classes()).toContain('bg-primary');
   });
 
   it('renders all 12 keypad buttons (1-9, 000, 0, DEL)', () => {
@@ -300,6 +300,27 @@ describe('KeypadModal.vue', () => {
 
     const display = wrapper.find('.text-5xl');
     expect(display.text().trim()).toBe('0');
+  });
+
+  it('pre-selects initialPocketId including saving when provided', async () => {
+    const { pinia } = createTestStore();
+    const wrapper = mount(KeypadModal, {
+      props: { isOpen: false },
+      global: { plugins: [pinia] },
+    });
+
+    await wrapper.setProps({ isOpen: true, initialPocketId: 'saving' });
+
+    const savingBtn = wrapper.findAll('.flex.overflow-x-auto button').find((b) => b.text().trim() === 'Tabungan');
+    expect(savingBtn).toBeTruthy();
+    expect(savingBtn!.classes()).toContain('bg-primary');
+
+    const keys = wrapper.findAll('.grid.grid-cols-3 button');
+    await keys[0].trigger('click'); // 1
+    const saveBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Simpan')!;
+    await saveBtn.trigger('click');
+
+    expect(wrapper.emitted('save')).toEqual([['saving', 1]]);
   });
 });
 
@@ -683,7 +704,7 @@ describe('App.vue', () => {
   it('shows login screen when not authenticated', () => {
     const { wrapper } = mountApp({ loading: false, user: null });
     expect(wrapper.text()).toContain('KosKas');
-    expect(wrapper.text()).toContain('Sign in to sync your data');
+    expect(wrapper.text()).toContain('Sign in to sync your pockets');
   });
 
   it('shows loading state when authenticated but store not loaded', () => {
@@ -852,7 +873,7 @@ describe('App.vue', () => {
       { isLoaded: true }
     );
     const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
     const now = new Date();
     expect(wrapper.text()).toContain(days[now.getDay()]);
     expect(wrapper.text()).toContain(months[now.getMonth()]);
