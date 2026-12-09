@@ -33,6 +33,7 @@ import {
 import KeypadModal from "./components/KeypadModal.vue";
 import PocketSettingsModal from "./components/PocketSettingsModal.vue";
 import TransferModal from "./components/TransferModal.vue";
+import KosKasLogo from "./components/KosKasLogo.vue";
 import { useStore } from "./store";
 import { formatRupiah, vibrate, hexFromColorClass, POCKET_IDS } from "./types";
 import { resolveIcon } from "./iconMap";
@@ -401,11 +402,11 @@ function openAllocation() {
     <!-- Auth Gate -->
     <div v-else-if="!authUser" class="min-h-screen bg-surface flex items-center justify-center p-5 select-none">
         <div class="bg-surface-container-lowest border border-outline-variant p-8 rounded-[24px] w-full max-w-sm space-y-6">
-            <div class="text-center space-y-1">
-                <div class="inline-flex items-center gap-2 justify-center">
-                    <h1 class="font-headline text-[28px] font-bold text-on-surface">KosKas</h1>
-                    <Sparkles :size="20" class="text-coral" />
+            <div class="text-center space-y-2">
+                <div class="flex justify-center">
+                    <KosKasLogo :size="48" />
                 </div>
+                <h1 class="font-headline text-[28px] font-bold text-on-surface">KosKas</h1>
                 <p class="text-on-surface-variant text-sm">Sign in to sync your pockets</p>
             </div>
 
@@ -520,11 +521,11 @@ function openAllocation() {
                             <span v-else class="text-success">SYNC: OK</span>
                         </span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <KosKasLogo :size="28" />
                         <h1 class="font-headline text-[28px] leading-8 font-bold tracking-[-0.5px] text-on-surface">
                             KosKas
                         </h1>
-                        <Sparkles :size="20" class="text-coral" aria-hidden="true" />
                     </div>
                 </div>
 
