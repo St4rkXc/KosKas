@@ -521,12 +521,12 @@ function openAllocation() {
                             <span v-else class="text-success">SYNC: OK</span>
                         </span>
                     </div>
-                    <div class="flex items-center gap-2.5">
-                        <KosKasLogo :size="28" />
+                    <button @click="openDashboard" class="flex items-center gap-3 text-left group">
+                        <KosKasLogo :size="36" class="shadow-[0_4px_14px_rgba(16,185,129,0.18)] rounded-[9px] group-hover:scale-95 transition-transform" />
                         <h1 class="font-headline text-[28px] leading-8 font-bold tracking-[-0.5px] text-on-surface">
                             KosKas
                         </h1>
-                    </div>
+                    </button>
                 </div>
 
                 <div class="flex items-center gap-2">
